@@ -509,7 +509,7 @@ Item {
             }
         }
 
-        // Source & Metric Filter Row
+        // Row 1: Source & Metric Filter
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
@@ -535,8 +535,30 @@ Item {
 
             Repeater {
                 model: [
+                    { key: "tokens", label: "Tokens" },
+                    { key: "requests", label: "Requests" }
+                ]
+                delegate: QQC2.Button {
+                    required property var modelData
+                    text: modelData.label
+                    checkable: true
+                    checked: detailRoot.selectedMetric === modelData.key
+                    onClicked: detailRoot.selectedMetric = modelData.key
+                    implicitHeight: 28
+                    font.pixelSize: 11
+                }
+            }
+        }
+
+        // Row 2: Sub-tabs (equal width, never overflows)
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Repeater {
+                model: [
                     { key: "overview", label: "Overview" },
-                    { key: "trends", label: "Trends" },
+                    { key: "trends", label: "Trends & Rhythm" },
                     { key: "models", label: "Cache & Models" }
                 ]
                 delegate: QQC2.Button {
@@ -545,24 +567,7 @@ Item {
                     checkable: true
                     checked: detailRoot.selectedTab === modelData.key
                     onClicked: detailRoot.selectedTab = modelData.key
-                    implicitHeight: 28
-                    font.pixelSize: 11
-                }
-            }
-
-            Item { width: 6 }
-
-            Repeater {
-                model: [
-                    { key: "tokens", label: "Tokens" },
-                    { key: "requests", label: "Req" }
-                ]
-                delegate: QQC2.Button {
-                    required property var modelData
-                    text: modelData.label
-                    checkable: true
-                    checked: detailRoot.selectedMetric === modelData.key
-                    onClicked: detailRoot.selectedMetric = modelData.key
+                    Layout.fillWidth: true
                     implicitHeight: 28
                     font.pixelSize: 11
                 }
