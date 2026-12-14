@@ -2,7 +2,7 @@
 
 var THEMES = {
     colorful: {
-        label: "Vivid Gradient (Time Pulse)",
+        label: "Vivid Gradient",
         bg: null,
         text: null,
         border: null,
