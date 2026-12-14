@@ -142,6 +142,64 @@ Item {
 
     readonly property var agyTotals: (quotaData && quotaData.antigravity && quotaData.antigravity.totals) ? quotaData.antigravity.totals : ({})
     readonly property var agyToday: (quotaData && quotaData.antigravity && quotaData.antigravity.today) ? quotaData.antigravity.today : ({})
+    readonly property var codexTotals: (quotaData && quotaData.codex && quotaData.codex.totals) ? quotaData.codex.totals : ({})
+
+    readonly property var kpiCards: {
+        if (selectedSource === "codex") {
+            return [
+                {
+                    title: "Codex Tokens",
+                    value: formatTokens(codexTotals.tokens),
+                    sub: "All local threads",
+                    colorIdx: 1
+                },
+                {
+                    title: "Codex Sessions",
+                    value: formatCount(codexTotals.sessions),
+                    sub: "Recorded in SQLite",
+                    colorIdx: 0
+                },
+                {
+                    title: "Plan Tier",
+                    value: (quotaData && quotaData.codex && quotaData.codex.planType) ? quotaData.codex.planType.toUpperCase() : "--",
+                    sub: "Active subscription",
+                    colorIdx: 2
+                },
+                {
+                    title: "Today Tokens",
+                    value: formatTokens((quotaData && quotaData.codex && quotaData.codex.daily && quotaData.codex.daily[dateKey(new Date())]) ? quotaData.codex.daily[dateKey(new Date())].tokens : 0),
+                    sub: ((quotaData && quotaData.codex && quotaData.codex.daily && quotaData.codex.daily[dateKey(new Date())]) ? quotaData.codex.daily[dateKey(new Date())].requests : 0) + " sessions today",
+                    colorIdx: 3
+                }
+            ];
+        }
+        return [
+            {
+                title: "Cache Hit (AGY)",
+                value: (agyTotals.cacheRate !== undefined ? agyTotals.cacheRate + "%" : "--"),
+                sub: "Saved " + (agyTotals.cacheSavings !== undefined ? agyTotals.cacheSavings + "%" : "--"),
+                colorIdx: 1
+            },
+            {
+                title: "Cache Read (AGY)",
+                value: formatTokens(agyTotals.cacheReadTokens),
+                sub: "In " + formatTokens(agyTotals.inputTokens) + " · Out " + formatTokens(agyTotals.outputTokens),
+                colorIdx: 0
+            },
+            {
+                title: "Today Pulse (AGY)",
+                value: formatTokens(agyToday.tokens),
+                sub: (agyToday.requests || 0) + " req · " + (agyToday.tools || 0) + " tools",
+                colorIdx: 2
+            },
+            {
+                title: "Speed & TTFT (AGY)",
+                value: (agyTotals.avgTokPerSec || "--") + " t/s",
+                sub: "TTFT " + formatDuration(agyTotals.avgTtftMs) + " · p50 " + formatDuration(agyTotals.medianDurationMs),
+                colorIdx: 3
+            }
+        ];
+    }
 
     readonly property var topModelsList: {
         if (!quotaData) return [];
@@ -345,76 +403,6 @@ Item {
             }
         }
 
-        // Cache & Performance KPI Grid (4 cards)
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 4
-            columnSpacing: 8
-            rowSpacing: 8
-
-            Repeater {
-                model: [
-                    {
-                        title: "Cache Hit",
-                        value: (detailRoot.agyTotals.cacheRate !== undefined ? detailRoot.agyTotals.cacheRate + "%" : "--"),
-                        sub: "Saved " + (detailRoot.agyTotals.cacheSavings !== undefined ? detailRoot.agyTotals.cacheSavings + "%" : "--"),
-                        colorIdx: 1
-                    },
-                    {
-                        title: "Cache Read",
-                        value: detailRoot.formatTokens(detailRoot.agyTotals.cacheReadTokens),
-                        sub: "In " + detailRoot.formatTokens(detailRoot.agyTotals.inputTokens) + " · Out " + detailRoot.formatTokens(detailRoot.agyTotals.outputTokens),
-                        colorIdx: 0
-                    },
-                    {
-                        title: "Today Pulse",
-                        value: detailRoot.formatTokens(detailRoot.agyToday.tokens),
-                        sub: (detailRoot.agyToday.requests || 0) + " req · " + (detailRoot.agyToday.tools || 0) + " tools",
-                        colorIdx: 2
-                    },
-                    {
-                        title: "Speed & TTFT",
-                        value: (detailRoot.agyTotals.avgTokPerSec || "--") + " t/s",
-                        sub: "TTFT " + detailRoot.formatDuration(detailRoot.agyTotals.avgTtftMs) + " · p50 " + detailRoot.formatDuration(detailRoot.agyTotals.medianDurationMs),
-                        colorIdx: 3
-                    }
-                ]
-                delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: kpiCol.implicitHeight + 14
-                    radius: 10
-                    color: detailRoot.cardColor
-                    border.width: 1
-                    border.color: detailRoot.borderColor
-
-                    ColumnLayout {
-                        id: kpiCol
-                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-                        spacing: 2
-                        QQC2.Label {
-                            text: modelData.title
-                            color: detailRoot.mutedColor
-                            font.pixelSize: 10
-                        }
-                        QQC2.Label {
-                            text: modelData.value
-                            color: detailRoot.barEndColor(modelData.colorIdx)
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
-                        }
-                        QQC2.Label {
-                            text: modelData.sub
-                            color: detailRoot.mutedColor
-                            font.pixelSize: 9
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                    }
-                }
-            }
-        }
-
         // Source & Metric Filter Row
         RowLayout {
             Layout.fillWidth: true
@@ -598,6 +586,53 @@ Item {
                                 onEntered: detailRoot.hoveredBarText = modelData.date + " · " + detailRoot.formatTokens(modelData.tokens) + " tok · " + modelData.requests + " req"
                                 onExited: detailRoot.hoveredBarText = ""
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tool-specific Cache & Performance KPI Grid (placed below charts)
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 4
+            columnSpacing: 8
+            rowSpacing: 8
+
+            Repeater {
+                model: detailRoot.kpiCards
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: kpiCol.implicitHeight + 14
+                    radius: 10
+                    color: detailRoot.cardColor
+                    border.width: 1
+                    border.color: detailRoot.borderColor
+
+                    ColumnLayout {
+                        id: kpiCol
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
+                        spacing: 2
+                        QQC2.Label {
+                            text: modelData.title
+                            color: detailRoot.mutedColor
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        QQC2.Label {
+                            text: modelData.value
+                            color: detailRoot.barEndColor(modelData.colorIdx)
+                            font.pixelSize: 14
+                            font.weight: Font.Bold
+                        }
+                        QQC2.Label {
+                            text: modelData.sub
+                            color: detailRoot.mutedColor
+                            font.pixelSize: 9
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
                     }
                 }

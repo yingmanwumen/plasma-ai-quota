@@ -242,44 +242,6 @@ PlasmoidItem {
                 }
                 spacing: 8
 
-                // Header
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    QQC2.Label {
-                        text: "AI Quota"
-                        color: root.themeText
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        Layout.fillWidth: true
-                    }
-
-                    QQC2.Label {
-                        text: root.loading ? "Syncing..." : (detailDialog.visible ? "Close ✕" : "Details ›")
-                        color: root.themeMuted
-                        font.pixelSize: 11
-                    }
-
-                    MouseArea {
-                        width: 20
-                        height: 20
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: function(mouse) {
-                            mouse.accepted = true;
-                            root.refreshLive();
-                        }
-                        Kirigami.Icon {
-                            anchors.centerIn: parent
-                            width: 14
-                            height: 14
-                            source: "view-refresh"
-                            color: root.themeMuted
-                            opacity: root.loading ? 0.4 : 0.9
-                        }
-                    }
-                }
-
                 // Compact rows: 5h & Weekly with Time Pulse style thicker gradient bars
                 Repeater {
                     model: {
