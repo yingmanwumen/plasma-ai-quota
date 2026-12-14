@@ -73,18 +73,42 @@ def _collect_antigravity():
             models[name] = {
                 "tokens": int(info.get("totalTokens", info.get("total", 0))),
                 "requests": int(info.get("requests", info.get("steps", 0))),
+                "cacheTokens": int(info.get("cache", 0)),
             }
 
+    top_tools = []
+    for tool_name, count in list((raw.get("tools") or {}).items())[:6]:
+        top_tools.append({"name": tool_name, "count": int(count)})
+
     overall = raw.get("overall", {})
+    today = raw.get("today") or {}
     return {
         "ok": True,
         "error": "",
         "pools": pools,
         "daily": daily,
         "models": models,
+        "topTools": top_tools,
+        "today": {
+            "tokens": int(today.get("total", 0)),
+            "requests": int(today.get("steps", 0)),
+            "tools": int(today.get("tools", 0)),
+            "cacheTokens": int(today.get("cache", 0)),
+        },
         "totals": {
             "tokens": int(overall.get("conversationTokens", 0)),
+            "inputTokens": int(overall.get("totalInputTokens", 0)),
+            "outputTokens": int(overall.get("totalOutputTokens", 0)),
+            "cacheReadTokens": int(overall.get("totalCacheReadTokens", 0)),
+            "cacheRate": round(float(overall.get("cacheRate", 0.0)) * 100.0, 1),
+            "cacheSavings": round(float(overall.get("cacheSavings", 0.0)) * 100.0, 1),
             "requests": int(overall.get("totalRequests", 0)),
+            "subagentRequests": int(overall.get("totalSubagentRequests", 0)),
+            "errorRate": round(float(overall.get("errorRate", 0.0)) * 100.0, 1),
+            "avgTtftMs": round(float(overall.get("avgTtft", 0.0))),
+            "avgTokPerSec": round(float(overall.get("avgTokensPerSecond", 0.0)), 1),
+            "medianDurationMs": round(float(overall.get("medianDuration", 0.0))),
+            "p95DurationMs": round(float(overall.get("p95Duration", 0.0))),
             "sessions": int(raw.get("total_sessions_count", 0)),
         },
     }

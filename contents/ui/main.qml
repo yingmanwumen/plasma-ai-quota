@@ -20,19 +20,32 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
     readonly property int refreshIntervalMs: Math.max(1, Plasmoid.configuration.refreshMinutes) * 60000
+    readonly property int barHeight: Math.max(4, Math.min(16, Plasmoid.configuration.barHeight))
     readonly property int cornerRadius: Math.max(0, Math.min(32, Plasmoid.configuration.cornerRadius))
     readonly property real bgOpacity: Math.max(0, Math.min(100, Plasmoid.configuration.bgOpacity)) / 100.0
     readonly property int heatmapWeeks: Math.max(8, Math.min(26, Plasmoid.configuration.heatmapWeeks))
     readonly property string defaultMetric: Plasmoid.configuration.defaultMetric || "tokens"
-    readonly property string colorTheme: Plasmoid.configuration.colorTheme || "midnight"
+    readonly property string colorTheme: Plasmoid.configuration.colorTheme || "colorful"
     readonly property bool showAgy3p: Plasmoid.configuration.showAgy3p
 
     readonly property var activeTheme: Themes.getTheme(colorTheme)
     readonly property color themeBg: activeTheme.bg ? activeTheme.bg : Kirigami.Theme.backgroundColor
     readonly property color themeText: activeTheme.text ? activeTheme.text : Kirigami.Theme.textColor
-    readonly property color themeMuted: activeTheme.muted ? activeTheme.muted : Qt.alpha(Kirigami.Theme.textColor, 0.62)
-    readonly property color themeBorder: activeTheme.border ? activeTheme.border : Qt.alpha(Kirigami.Theme.textColor, 0.14)
-    readonly property color themeTrack: activeTheme.track ? activeTheme.track : Qt.alpha(Kirigami.Theme.textColor, 0.13)
+    readonly property color themeMuted: Qt.alpha(themeText, 0.58)
+    readonly property color themeBorder: activeTheme.border ? activeTheme.border : Qt.alpha(themeText, 0.14)
+    readonly property color themeTrack: activeTheme.track ? activeTheme.track : Qt.alpha(themeText, 0.13)
+
+    function barStartColor(index) {
+        if (activeTheme.bars) return activeTheme.bars[index % activeTheme.bars.length][0];
+        if (activeTheme.monochrome) return Qt.alpha(themeText, 0.65);
+        return Qt.lighter(Kirigami.Theme.highlightColor, 1.15);
+    }
+
+    function barEndColor(index) {
+        if (activeTheme.bars) return activeTheme.bars[index % activeTheme.bars.length][1];
+        if (activeTheme.monochrome) return Qt.alpha(themeText, 0.92);
+        return Kirigami.Theme.highlightColor;
+    }
 
     readonly property string scriptPath: Qt.resolvedUrl("../scripts/collect_ai_quota.py").toString().replace(/^file:\/\//, "")
     property var quotaData: null
@@ -47,11 +60,11 @@ PlasmoidItem {
         return null;
     }
 
-    function pctColor(pct) {
-        if (pct === null || pct === undefined) return "#8e96ad";
-        if (pct >= 50) return "#34d399";
-        if (pct >= 20) return "#fbbf24";
-        return "#f87171";
+    function pctStatusColor(pct, fallback) {
+        if (pct === null || pct === undefined) return themeMuted;
+        if (pct < 20) return "#EF4444";
+        if (pct < 40) return "#F59E0B";
+        return fallback;
     }
 
     function loadCached() {
@@ -116,6 +129,8 @@ PlasmoidItem {
             heatmapWeeks: root.heatmapWeeks
             defaultMetric: root.defaultMetric
             colorTheme: root.colorTheme
+            barHeight: root.barHeight
+            cornerRadius: root.cornerRadius
             showAgy3p: root.showAgy3p
             showCloseButton: true
             onRefreshRequested: root.refreshLive()
@@ -141,14 +156,14 @@ PlasmoidItem {
 
             QQC2.Label {
                 text: "AGY " + (compactRoot.agy5h ? Math.round(compactRoot.agy5h.remainingPct) + "%" : "--")
-                color: root.pctColor(compactRoot.agy5h ? compactRoot.agy5h.remainingPct : null)
+                color: root.pctStatusColor(compactRoot.agy5h ? compactRoot.agy5h.remainingPct : null, root.barEndColor(0))
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
             }
 
             QQC2.Label {
                 text: "CDX " + (compactRoot.codex5h ? Math.round(compactRoot.codex5h.remainingPct) + "%" : "--")
-                color: root.pctColor(compactRoot.codex5h ? compactRoot.codex5h.remainingPct : null)
+                color: root.pctStatusColor(compactRoot.codex5h ? compactRoot.codex5h.remainingPct : null, root.barEndColor(1))
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
             }
@@ -157,13 +172,13 @@ PlasmoidItem {
 
     // Default View:
     // - On Panel popup: shows full DetailView
-    // - On Desktop: shows compact 5h + Weekly card, click to open DetailDialog
+    // - On Desktop: shows compact 5h + Weekly card matching Time Pulse theme style
     fullRepresentation: Item {
         id: fullRoot
         implicitWidth: root.inPanel ? detailLoader.implicitWidth : 352
-        implicitHeight: root.inPanel ? detailLoader.implicitHeight : (desktopCol.implicitHeight + 24)
-        Layout.minimumWidth: root.inPanel ? 540 : 250
-        Layout.minimumHeight: root.inPanel ? 420 : (desktopCol.implicitHeight + 24)
+        implicitHeight: root.inPanel ? detailLoader.implicitHeight : (desktopCol.implicitHeight + 28)
+        Layout.minimumWidth: root.inPanel ? 580 : 260
+        Layout.minimumHeight: root.inPanel ? 480 : (desktopCol.implicitHeight + 28)
         Layout.preferredWidth: implicitWidth
         Layout.preferredHeight: implicitHeight
 
@@ -177,13 +192,15 @@ PlasmoidItem {
                 heatmapWeeks: root.heatmapWeeks
                 defaultMetric: root.defaultMetric
                 colorTheme: root.colorTheme
+                barHeight: root.barHeight
+                cornerRadius: root.cornerRadius
                 showAgy3p: root.showAgy3p
                 showCloseButton: false
                 onRefreshRequested: root.refreshLive()
             }
         }
 
-        // Desktop Compact Card (only 5h & Weekly progress)
+        // Desktop Compact Card (Time Pulse sibling aesthetic)
         Rectangle {
             id: desktopCard
             visible: !root.inPanel
@@ -215,9 +232,9 @@ PlasmoidItem {
                     left: parent.left
                     right: parent.right
                     top: parent.top
-                    margins: 12
+                    margins: 14
                 }
-                spacing: 8
+                spacing: 10
 
                 // Header
                 RowLayout {
@@ -257,34 +274,43 @@ PlasmoidItem {
                     }
                 }
 
-                // Compact rows: only 5h & Weekly
+                // Compact rows: 5h & Weekly with Time Pulse style thicker gradient bars
                 Repeater {
                     model: {
                         var rows = [
-                            { title: "AGY Gemini", p5: root.poolById("antigravity", "gemini-5h"), pw: root.poolById("antigravity", "gemini-weekly") }
+                            { title: "AGY Gemini", colorIdx: 0, p5: root.poolById("antigravity", "gemini-5h"), pw: root.poolById("antigravity", "gemini-weekly") }
                         ];
                         if (root.showAgy3p) {
-                            rows.push({ title: "AGY Claude/GPT", p5: root.poolById("antigravity", "3p-5h"), pw: root.poolById("antigravity", "3p-weekly") });
+                            rows.push({ title: "AGY Claude/GPT", colorIdx: 3, p5: root.poolById("antigravity", "3p-5h"), pw: root.poolById("antigravity", "3p-weekly") });
                         }
-                        rows.push({ title: "Codex", p5: root.poolById("codex", "codex-5h"), pw: root.poolById("codex", "codex-weekly") });
+                        rows.push({ title: "Codex", colorIdx: 1, p5: root.poolById("codex", "codex-5h"), pw: root.poolById("codex", "codex-weekly") });
                         return rows;
                     }
                     delegate: ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        spacing: 3
+                        spacing: 4
 
-                        QQC2.Label {
-                            text: modelData.title
-                            color: root.themeText
-                            opacity: 0.88
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Rectangle {
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: root.barEndColor(modelData.colorIdx)
+                            }
+                            QQC2.Label {
+                                text: modelData.title
+                                color: root.themeText
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            spacing: 10
 
                             // 5h progress
                             RowLayout {
@@ -297,23 +323,28 @@ PlasmoidItem {
                                 }
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 5
-                                    radius: 2.5
+                                    height: root.barHeight
+                                    radius: root.barHeight / 2
                                     color: root.themeTrack
+                                    clip: true
                                     Rectangle {
                                         readonly property real pct: modelData.p5 ? modelData.p5.remainingPct : 0
                                         width: Math.max(0, Math.min(parent.width, parent.width * (pct / 100.0)))
                                         height: parent.height
-                                        radius: 2.5
-                                        color: root.pctColor(modelData.p5 ? modelData.p5.remainingPct : null)
+                                        radius: parent.radius
+                                        gradient: Gradient {
+                                            orientation: Gradient.Horizontal
+                                            GradientStop { position: 0.0; color: root.barStartColor(modelData.colorIdx) }
+                                            GradientStop { position: 1.0; color: root.barEndColor(modelData.colorIdx) }
+                                        }
                                     }
                                 }
                                 QQC2.Label {
                                     text: modelData.p5 ? Math.round(modelData.p5.remainingPct) + "%" : "--"
                                     color: root.themeText
-                                    font.pixelSize: 10
+                                    font.pixelSize: 11
                                     font.weight: Font.DemiBold
-                                    Layout.minimumWidth: 28
+                                    Layout.minimumWidth: 32
                                     horizontalAlignment: Text.AlignRight
                                 }
                             }
@@ -329,23 +360,28 @@ PlasmoidItem {
                                 }
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 5
-                                    radius: 2.5
+                                    height: root.barHeight
+                                    radius: root.barHeight / 2
                                     color: root.themeTrack
+                                    clip: true
                                     Rectangle {
                                         readonly property real pct: modelData.pw ? modelData.pw.remainingPct : 0
                                         width: Math.max(0, Math.min(parent.width, parent.width * (pct / 100.0)))
                                         height: parent.height
-                                        radius: 2.5
-                                        color: root.pctColor(modelData.pw ? modelData.pw.remainingPct : null)
+                                        radius: parent.radius
+                                        gradient: Gradient {
+                                            orientation: Gradient.Horizontal
+                                            GradientStop { position: 0.0; color: root.barStartColor(modelData.colorIdx) }
+                                            GradientStop { position: 1.0; color: root.barEndColor(modelData.colorIdx) }
+                                        }
                                     }
                                 }
                                 QQC2.Label {
                                     text: modelData.pw ? Math.round(modelData.pw.remainingPct) + "%" : "--"
                                     color: root.themeText
-                                    font.pixelSize: 10
+                                    font.pixelSize: 11
                                     font.weight: Font.DemiBold
-                                    Layout.minimumWidth: 28
+                                    Layout.minimumWidth: 32
                                     horizontalAlignment: Text.AlignRight
                                 }
                             }

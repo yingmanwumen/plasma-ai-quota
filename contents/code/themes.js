@@ -1,100 +1,137 @@
 .pragma library
 
 var THEMES = {
-    "midnight": {
-        label: "Midnight (Default)",
-        bg: "#14161f",
-        card: "#1b1e2b",
-        border: "#2a2f42",
-        text: "#eef1f8",
-        muted: "#8e96ad",
-        track: "#25293a",
-        accent: "#38bdf8",
-        codexAccent: "#40916c"
-    },
-    "system": {
-        label: "System Theme",
+    colorful: {
+        label: "Vivid Gradient (Time Pulse)",
         bg: null,
-        card: null,
-        border: null,
         text: null,
-        muted: null,
+        border: null,
         track: null,
-        accent: null,
-        codexAccent: "#40916c"
+        bars: [
+            ["#38BDF8", "#3B82F6"],
+            ["#34D399", "#10B981"],
+            ["#FBBF24", "#F97316"],
+            ["#C084FC", "#EC4899"],
+            ["#FB7185", "#F43F5E"]
+        ]
     },
-    "catppuccin": {
+    system: {
+        label: "System Accent",
+        bg: null,
+        text: null,
+        border: null,
+        track: null,
+        bars: null
+    },
+    monochrome: {
+        label: "Monochrome",
+        bg: null,
+        text: null,
+        border: null,
+        track: null,
+        monochrome: true,
+        bars: null
+    },
+    catppuccin: {
         label: "Catppuccin Mocha",
-        bg: "#1e1e2e",
-        card: "#252538",
-        border: "#3b3e57",
-        text: "#cdd6f4",
-        muted: "#a6adc8",
+        bg: "#1E1E2E",
+        text: "#CDD6F4",
+        border: "#45475A",
         track: "#313244",
-        accent: "#89b4fa",
-        codexAccent: "#a6e3a1"
+        bars: [
+            ["#74C7EC", "#89B4FA"],
+            ["#A6E3A1", "#94E2D5"],
+            ["#F9E2AF", "#FAB387"],
+            ["#CBA6F7", "#F5C2E7"],
+            ["#F38BA8", "#EBA0AC"]
+        ]
     },
-    "nord": {
+    nord: {
         label: "Nord",
-        bg: "#242933",
-        card: "#2e3440",
-        border: "#434c5e",
-        text: "#eceff4",
-        muted: "#9aa5b8",
-        track: "#3b4252",
-        accent: "#88c0d0",
-        codexAccent: "#a3be8c"
+        bg: "#2E3440",
+        text: "#ECEFF4",
+        border: "#4C566A",
+        track: "#3B4252",
+        bars: [
+            ["#8FBCBB", "#88C0D0"],
+            ["#A3BE8C", "#8FBCBB"],
+            ["#EBCB8B", "#D08770"],
+            ["#B48EAD", "#BF616A"],
+            ["#BF616A", "#D08770"]
+        ]
     },
-    "tokyo": {
+    tokyonight: {
         label: "Tokyo Night",
-        bg: "#16161e",
-        card: "#1a1b26",
-        border: "#2f3549",
-        text: "#c0caf5",
-        muted: "#787c99",
-        track: "#24283b",
-        accent: "#7aa2f7",
-        codexAccent: "#9ece6a"
+        bg: "#1A1B26",
+        text: "#C0CAF5",
+        border: "#414868",
+        track: "#292E42",
+        bars: [
+            ["#7DCFFF", "#7AA2F7"],
+            ["#73DACA", "#9ECE6A"],
+            ["#E0AF68", "#FF9E64"],
+            ["#BB9AF7", "#F7768E"],
+            ["#F7768E", "#FF9E64"]
+        ]
     },
-    "dracula": {
+    dracula: {
         label: "Dracula",
-        bg: "#1e1f29",
-        card: "#282a36",
-        border: "#44475a",
-        text: "#f8f8f2",
-        muted: "#9aa0be",
-        track: "#343746",
-        accent: "#bd93f9",
-        codexAccent: "#50fa7b"
+        bg: "#282A36",
+        text: "#F8F8F2",
+        border: "#6272A4",
+        track: "#44475A",
+        bars: [
+            ["#8BE9FD", "#62B6F5"],
+            ["#50FA7B", "#3CE09B"],
+            ["#F1FA8C", "#FFB86C"],
+            ["#BD93F9", "#FF79C6"],
+            ["#FF5555", "#FF79C6"]
+        ]
     },
-    "gruvbox": {
+    gruvbox: {
         label: "Gruvbox Dark",
-        bg: "#1d2021",
-        card: "#282828",
+        bg: "#282828",
+        text: "#EBDBB2",
         border: "#504945",
-        text: "#ebdbb2",
-        muted: "#a89984",
-        track: "#3c3836",
-        accent: "#83a598",
-        codexAccent: "#b8bb26"
+        track: "#3C3836",
+        bars: [
+            ["#8EC07C", "#83A598"],
+            ["#B8BB26", "#98971A"],
+            ["#FABD2F", "#FE8019"],
+            ["#D3869B", "#FB4934"],
+            ["#FB4934", "#CC241D"]
+        ]
     },
-    "light": {
-        label: "Light",
-        bg: "#f5f7fb",
-        card: "#ffffff",
-        border: "#d8dee9",
-        text: "#1e293b",
-        muted: "#64748b",
-        track: "#e2e8f0",
-        accent: "#2563eb",
-        codexAccent: "#16a34a"
+    rosepine: {
+        label: "Rosé Pine",
+        bg: "#191724",
+        text: "#E0DEF4",
+        border: "#403D52",
+        track: "#26233A",
+        bars: [
+            ["#9CCFD8", "#31748F"],
+            ["#9CCFD8", "#C4A7E7"],
+            ["#F6C177", "#EA9A97"],
+            ["#C4A7E7", "#EB6F92"],
+            ["#EB6F92", "#EA9A97"]
+        ]
     }
 };
 
-function getTheme(key) {
-    return THEMES[key] || THEMES["midnight"];
+function getTheme(mode) {
+    return THEMES[mode] || THEMES.colorful;
 }
 
 function themeKeys() {
-    return ["midnight", "system", "catppuccin", "nord", "tokyo", "dracula", "gruvbox", "light"];
+    return [
+        "colorful",
+        "system",
+        "monochrome",
+        "catppuccin",
+        "nord",
+        "tokyonight",
+        "dracula",
+        "gruvbox",
+        "rosepine"
+    ];
 }

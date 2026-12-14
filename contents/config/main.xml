@@ -8,11 +8,14 @@
     <entry name="refreshMinutes" type="Int">
       <default>5</default>
     </entry>
+    <entry name="barHeight" type="Int">
+      <default>8</default>
+    </entry>
     <entry name="cornerRadius" type="Int">
       <default>18</default>
     </entry>
     <entry name="bgOpacity" type="Int">
-      <default>82</default>
+      <default>78</default>
     </entry>
     <entry name="heatmapWeeks" type="Int">
       <default>16</default>
@@ -21,7 +24,7 @@
       <default>tokens</default>
     </entry>
     <entry name="colorTheme" type="String">
-      <default>midnight</default>
+      <default>colorful</default>
     </entry>
     <entry name="showAgy3p" type="Bool">
       <default>true</default>

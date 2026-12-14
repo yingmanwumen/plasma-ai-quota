@@ -8,11 +8,12 @@ import "../code/themes.js" as Themes
 
 KCM.SimpleKCM {
     property alias cfg_refreshMinutes: refreshSpin.value
+    property alias cfg_barHeight: barHeightSpin.value
     property alias cfg_cornerRadius: radiusSpin.value
     property alias cfg_bgOpacity: opacitySpin.value
     property alias cfg_heatmapWeeks: weeksSpin.value
     property string cfg_defaultMetric: "tokens"
-    property string cfg_colorTheme: "midnight"
+    property string cfg_colorTheme: "colorful"
     property alias cfg_showAgy3p: showAgy3pCheck.checked
 
     readonly property var themeModel: {
@@ -66,6 +67,13 @@ KCM.SimpleKCM {
             model: ["tokens", "requests"]
             currentIndex: cfg_defaultMetric === "requests" ? 1 : 0
             onActivated: cfg_defaultMetric = currentText
+        }
+
+        QQC2.SpinBox {
+            id: barHeightSpin
+            Kirigami.FormData.label: "Bar thickness (px):"
+            from: 4
+            to: 16
         }
 
         QQC2.SpinBox {
