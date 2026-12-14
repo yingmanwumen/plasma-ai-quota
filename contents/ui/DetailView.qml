@@ -544,6 +544,7 @@ Item {
                     Repeater {
                         model: detailRoot.barEntries.items
                         delegate: Item {
+                            id: barDelegate
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -557,16 +558,16 @@ Item {
                                 anchors.bottom: dayLbl.top
                                 anchors.bottomMargin: 4
                                 width: Math.max(10, parent.width - 6)
-                                height: parent.barH
+                                height: barDelegate.barH
                                 radius: 3
                                 opacity: barHover.containsMouse ? 1.0 : 0.88
-                                color: modelData.val > 0 ? detailRoot.barEndColor(parent.cIdx) : detailRoot.trackColor
+                                color: modelData.val > 0 ? detailRoot.barEndColor(barDelegate.cIdx) : detailRoot.trackColor
                                 gradient: modelData.val > 0 ? barGrad : null
                                 Gradient {
                                     id: barGrad
                                     orientation: Gradient.Vertical
-                                    GradientStop { position: 0.0; color: detailRoot.barStartColor(parent.cIdx) }
-                                    GradientStop { position: 1.0; color: detailRoot.barEndColor(parent.cIdx) }
+                                    GradientStop { position: 0.0; color: detailRoot.barStartColor(barDelegate.cIdx) }
+                                    GradientStop { position: 1.0; color: detailRoot.barEndColor(barDelegate.cIdx) }
                                 }
                             }
 
