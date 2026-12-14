@@ -206,7 +206,7 @@ def _collect_codex_rate_limits():
 
 
 def _collect_codex_sqlite():
-    """Read local Codex daily usage and model breakdown from state_5.sqlite."""
+    """Read local Codex daily usage, model breakdown, and rollout cache/output stats."""
     db_path = os.path.expanduser("~/.codex/state_5.sqlite")
     if not os.path.exists(db_path):
         return {"daily": {}, "models": {}, "totals": {"tokens": 0, "requests": 0, "sessions": 0}}
@@ -215,6 +215,11 @@ def _collect_codex_sqlite():
     models = {}
     total_tokens = 0
     total_sessions = 0
+    raw_input = 0
+    cache_read = 0
+    output_tokens = 0
+    reasoning_tokens = 0
+
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
         cur = conn.cursor()
@@ -245,15 +250,50 @@ def _collect_codex_sqlite():
             """
         ):
             models[model_name] = {"tokens": int(toks), "requests": int(cnt)}
+
+        rollout_rows = cur.execute(
+            "SELECT rollout_path FROM threads WHERE rollout_path IS NOT NULL"
+        ).fetchall()
         conn.close()
+
+        for (rpath,) in rollout_rows:
+            if not rpath or not os.path.exists(rpath):
+                continue
+            last_info = None
+            try:
+                with open(rpath, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        if '"token_count"' in line:
+                            try:
+                                d = json.loads(line)
+                                if d.get("type") == "event_msg" and (d.get("payload") or {}).get("type") == "token_count":
+                                    info = (d.get("payload") or {}).get("info")
+                                    if info and info.get("total_token_usage"):
+                                        last_info = info["total_token_usage"]
+                            except Exception:
+                                pass
+            except Exception:
+                pass
+            if last_info:
+                raw_input += int(last_info.get("input_tokens", 0))
+                cache_read += int(last_info.get("cached_input_tokens", 0))
+                output_tokens += int(last_info.get("output_tokens", 0))
+                reasoning_tokens += int(last_info.get("reasoning_output_tokens", 0))
     except Exception:
         pass
 
+    uncached_input = max(0, raw_input - cache_read)
+    cache_rate = round((cache_read / raw_input) * 100.0, 1) if raw_input > 0 else 0.0
     return {
         "daily": daily,
         "models": models,
         "totals": {
             "tokens": total_tokens,
+            "inputTokens": uncached_input,
+            "cacheReadTokens": cache_read,
+            "outputTokens": output_tokens,
+            "reasoningTokens": reasoning_tokens,
+            "cacheRate": cache_rate,
             "requests": total_sessions,
             "sessions": total_sessions,
         },

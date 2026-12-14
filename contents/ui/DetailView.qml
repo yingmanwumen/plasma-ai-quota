@@ -150,21 +150,21 @@ Item {
         if (selectedSource === "codex") {
             return [
                 {
-                    title: "Codex Tokens",
-                    value: formatTokens(codexTotals.tokens),
-                    sub: "All local threads",
+                    title: "Cache Hit",
+                    value: (codexTotals.cacheRate !== undefined ? codexTotals.cacheRate + "%" : "--"),
+                    sub: "Uncached In " + formatTokens(codexTotals.inputTokens),
                     colorIdx: 1
+                },
+                {
+                    title: "Cache Read",
+                    value: formatTokens(codexTotals.cacheReadTokens),
+                    sub: "Out " + formatTokens(codexTotals.outputTokens) + " · Reas " + formatTokens(codexTotals.reasoningTokens),
+                    colorIdx: 0
                 },
                 {
                     title: "Codex Sessions",
                     value: formatCount(codexTotals.sessions),
-                    sub: "Recorded in SQLite",
-                    colorIdx: 0
-                },
-                {
-                    title: "Plan Tier",
-                    value: (quotaData && quotaData.codex && quotaData.codex.planType) ? quotaData.codex.planType.toUpperCase() : "--",
-                    sub: "Active subscription",
+                    sub: "Plan: " + ((quotaData && quotaData.codex && quotaData.codex.planType) ? quotaData.codex.planType.toUpperCase() : "--"),
                     colorIdx: 2
                 },
                 {
@@ -204,21 +204,25 @@ Item {
             ];
         }
         var totalTokensAll = (Number(agyTotals.tokens) || 0) + (Number(codexTotals.tokens) || 0);
-        var totalReqAll = (Number(agyTotals.requests) || 0) + (Number(codexTotals.sessions) || 0);
+        var totalCacheRead = (Number(agyTotals.cacheReadTokens) || 0) + (Number(codexTotals.cacheReadTokens) || 0);
+        var totalUncachedIn = (Number(agyTotals.inputTokens) || 0) + (Number(codexTotals.inputTokens) || 0);
+        var totalOut = (Number(agyTotals.outputTokens) || 0) + (Number(codexTotals.outputTokens) || 0);
+        var denom = totalCacheRead + totalUncachedIn;
+        var combinedCacheHit = denom > 0 ? ((totalCacheRead / denom) * 100).toFixed(1) + "%" : "--";
         var todayTokensAll = (Number(agyToday.tokens) || 0) + (Number(codexToday.tokens) || 0);
         var todayReqAll = (Number(agyToday.requests) || 0) + (Number(codexToday.requests) || 0);
         return [
             {
-                title: "Total Tokens",
-                value: formatTokens(totalTokensAll),
-                sub: "Antigravity " + formatTokens(agyTotals.tokens) + " · Codex " + formatTokens(codexTotals.tokens),
-                colorIdx: 0
+                title: "Cache Hit",
+                value: combinedCacheHit,
+                sub: "AGY " + (agyTotals.cacheRate || 0) + "% · Codex " + (codexTotals.cacheRate || 0) + "%",
+                colorIdx: 1
             },
             {
-                title: "Requests / Sessions",
-                value: formatCount(totalReqAll),
-                sub: "Antigravity " + formatCount(agyTotals.requests) + " · Codex " + formatCount(codexTotals.sessions),
-                colorIdx: 1
+                title: "Cache Read",
+                value: formatTokens(totalCacheRead),
+                sub: "In " + formatTokens(totalUncachedIn) + " · Out " + formatTokens(totalOut),
+                colorIdx: 0
             },
             {
                 title: "Today Combined",
@@ -227,9 +231,9 @@ Item {
                 colorIdx: 2
             },
             {
-                title: "Active Days",
-                value: String(Object.keys(quotaData && quotaData.combinedDaily ? quotaData.combinedDaily : ({})).length),
-                sub: "Cache Hit (AGY): " + (agyTotals.cacheRate !== undefined ? agyTotals.cacheRate + "%" : "--"),
+                title: "Total Footprint",
+                value: formatTokens(totalTokensAll),
+                sub: formatCount(agyTotals.requests) + " req · " + formatCount(codexTotals.sessions) + " sess",
                 colorIdx: 3
             }
         ];
