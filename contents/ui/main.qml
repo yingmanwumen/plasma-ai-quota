@@ -176,9 +176,10 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: fullRoot
         implicitWidth: root.inPanel ? detailLoader.implicitWidth : 352
-        implicitHeight: root.inPanel ? detailLoader.implicitHeight : (desktopCol.implicitHeight + 28)
+        implicitHeight: root.inPanel ? detailLoader.implicitHeight : (desktopCol.implicitHeight + 24)
         Layout.minimumWidth: root.inPanel ? 580 : 260
-        Layout.minimumHeight: root.inPanel ? 480 : (desktopCol.implicitHeight + 28)
+        Layout.minimumHeight: root.inPanel ? 480 : (desktopCol.implicitHeight + 24)
+        Layout.maximumHeight: root.inPanel ? -1 : (desktopCol.implicitHeight + 24)
         Layout.preferredWidth: implicitWidth
         Layout.preferredHeight: implicitHeight
 
@@ -200,11 +201,16 @@ PlasmoidItem {
             }
         }
 
-        // Desktop Compact Card (Time Pulse sibling aesthetic)
+        // Desktop Compact Card (auto-sizes to content, no dead whitespace)
         Rectangle {
             id: desktopCard
             visible: !root.inPanel
-            anchors.fill: parent
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            height: desktopCol.implicitHeight + 24
             radius: root.cornerRadius
             color: Qt.alpha(root.themeBg, root.bgOpacity)
             border.width: root.bgOpacity > 0 ? 1 : 0
@@ -232,9 +238,9 @@ PlasmoidItem {
                     left: parent.left
                     right: parent.right
                     top: parent.top
-                    margins: 14
+                    margins: 12
                 }
-                spacing: 10
+                spacing: 8
 
                 // Header
                 RowLayout {
