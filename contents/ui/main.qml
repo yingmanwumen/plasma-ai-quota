@@ -98,9 +98,8 @@ PlasmoidItem {
     // Floating Detail Window for Desktop Mode (opens on the same screen as the widget)
     Window {
         id: detailDialog
-        flags: Qt.Popup | Qt.FramelessWindowHint
+        flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         color: "transparent"
-        transientParent: fullRoot.Window.window
         width: detailView.implicitWidth
         height: detailView.implicitHeight
         onActiveChanged: {
@@ -197,7 +196,17 @@ PlasmoidItem {
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: detailDialog.visible = !detailDialog.visible
+                onClicked: {
+                    if (detailDialog.visible) {
+                        detailDialog.visible = false;
+                    } else {
+                        if (desktopCard.Window.window && desktopCard.Window.window.screen) {
+                            detailDialog.screen = desktopCard.Window.window.screen;
+                        }
+                        detailDialog.visible = true;
+                        detailDialog.requestActivate();
+                    }
+                }
             }
 
             ColumnLayout {
