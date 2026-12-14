@@ -162,7 +162,7 @@ PlasmoidItem {
             }
 
             QQC2.Label {
-                text: "CDX " + (compactRoot.codex5h ? Math.round(compactRoot.codex5h.remainingPct) + "%" : "--")
+                text: "Codex " + (compactRoot.codex5h ? Math.round(compactRoot.codex5h.remainingPct) + "%" : "--")
                 color: root.pctStatusColor(compactRoot.codex5h ? compactRoot.codex5h.remainingPct : null, root.barEndColor(1))
                 font.pixelSize: 12
                 font.weight: Font.DemiBold

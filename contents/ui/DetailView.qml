@@ -145,6 +145,8 @@ Item {
     readonly property var codexTotals: (quotaData && quotaData.codex && quotaData.codex.totals) ? quotaData.codex.totals : ({})
 
     readonly property var kpiCards: {
+        var todayKey = dateKey(new Date());
+        var codexToday = (quotaData && quotaData.codex && quotaData.codex.daily && quotaData.codex.daily[todayKey]) ? quotaData.codex.daily[todayKey] : ({});
         if (selectedSource === "codex") {
             return [
                 {
@@ -167,35 +169,67 @@ Item {
                 },
                 {
                     title: "Today Tokens",
-                    value: formatTokens((quotaData && quotaData.codex && quotaData.codex.daily && quotaData.codex.daily[dateKey(new Date())]) ? quotaData.codex.daily[dateKey(new Date())].tokens : 0),
-                    sub: ((quotaData && quotaData.codex && quotaData.codex.daily && quotaData.codex.daily[dateKey(new Date())]) ? quotaData.codex.daily[dateKey(new Date())].requests : 0) + " sessions today",
+                    value: formatTokens(codexToday.tokens || 0),
+                    sub: (codexToday.requests || 0) + " sessions today",
                     colorIdx: 3
                 }
             ];
         }
+        if (selectedSource === "antigravity") {
+            return [
+                {
+                    title: "Cache Hit",
+                    value: (agyTotals.cacheRate !== undefined ? agyTotals.cacheRate + "%" : "--"),
+                    sub: "Saved " + (agyTotals.cacheSavings !== undefined ? agyTotals.cacheSavings + "%" : "--"),
+                    colorIdx: 1
+                },
+                {
+                    title: "Cache Read",
+                    value: formatTokens(agyTotals.cacheReadTokens),
+                    sub: "In " + formatTokens(agyTotals.inputTokens) + " · Out " + formatTokens(agyTotals.outputTokens),
+                    colorIdx: 0
+                },
+                {
+                    title: "Today Pulse",
+                    value: formatTokens(agyToday.tokens),
+                    sub: (agyToday.requests || 0) + " req · " + (agyToday.tools || 0) + " tools",
+                    colorIdx: 2
+                },
+                {
+                    title: "Speed & TTFT",
+                    value: (agyTotals.avgTokPerSec || "--") + " t/s",
+                    sub: "TTFT " + formatDuration(agyTotals.avgTtftMs) + " · p50 " + formatDuration(agyTotals.medianDurationMs),
+                    colorIdx: 3
+                }
+            ];
+        }
+        var totalTokensAll = (Number(agyTotals.tokens) || 0) + (Number(codexTotals.tokens) || 0);
+        var totalReqAll = (Number(agyTotals.requests) || 0) + (Number(codexTotals.sessions) || 0);
+        var todayTokensAll = (Number(agyToday.tokens) || 0) + (Number(codexToday.tokens) || 0);
+        var todayReqAll = (Number(agyToday.requests) || 0) + (Number(codexToday.requests) || 0);
         return [
             {
-                title: "Cache Hit (AGY)",
-                value: (agyTotals.cacheRate !== undefined ? agyTotals.cacheRate + "%" : "--"),
-                sub: "Saved " + (agyTotals.cacheSavings !== undefined ? agyTotals.cacheSavings + "%" : "--"),
-                colorIdx: 1
-            },
-            {
-                title: "Cache Read (AGY)",
-                value: formatTokens(agyTotals.cacheReadTokens),
-                sub: "In " + formatTokens(agyTotals.inputTokens) + " · Out " + formatTokens(agyTotals.outputTokens),
+                title: "Total Tokens",
+                value: formatTokens(totalTokensAll),
+                sub: "Antigravity " + formatTokens(agyTotals.tokens) + " · Codex " + formatTokens(codexTotals.tokens),
                 colorIdx: 0
             },
             {
-                title: "Today Pulse (AGY)",
-                value: formatTokens(agyToday.tokens),
-                sub: (agyToday.requests || 0) + " req · " + (agyToday.tools || 0) + " tools",
+                title: "Requests / Sessions",
+                value: formatCount(totalReqAll),
+                sub: "Antigravity " + formatCount(agyTotals.requests) + " · Codex " + formatCount(codexTotals.sessions),
+                colorIdx: 1
+            },
+            {
+                title: "Today Combined",
+                value: formatTokens(todayTokensAll),
+                sub: todayReqAll + " req/sess today",
                 colorIdx: 2
             },
             {
-                title: "Speed & TTFT (AGY)",
-                value: (agyTotals.avgTokPerSec || "--") + " t/s",
-                sub: "TTFT " + formatDuration(agyTotals.avgTtftMs) + " · p50 " + formatDuration(agyTotals.medianDurationMs),
+                title: "Active Days",
+                value: String(Object.keys(quotaData && quotaData.combinedDaily ? quotaData.combinedDaily : ({})).length),
+                sub: "Cache Hit (AGY): " + (agyTotals.cacheRate !== undefined ? agyTotals.cacheRate + "%" : "--"),
                 colorIdx: 3
             }
         ];
@@ -215,8 +249,8 @@ Item {
                 }
             }
         };
-        if (selectedSource !== "codex" && quotaData.antigravity) addFrom(quotaData.antigravity.models, "AGY", 0);
-        if (selectedSource !== "antigravity" && quotaData.codex) addFrom(quotaData.codex.models, "CDX", 1);
+        if (selectedSource !== "codex" && quotaData.antigravity) addFrom(quotaData.antigravity.models, "Antigravity", 0);
+        if (selectedSource !== "antigravity" && quotaData.codex) addFrom(quotaData.codex.models, "Codex", 1);
         merged.sort(function(a, b) { return b.tokens - a.tokens; });
         return merged.slice(0, 4);
     }
