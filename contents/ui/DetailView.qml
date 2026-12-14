@@ -158,19 +158,19 @@ Item {
                 {
                     title: "Cache Read",
                     value: formatTokens(codexTotals.cacheReadTokens),
-                    sub: "Out " + formatTokens(codexTotals.outputTokens) + " · Reas " + formatTokens(codexTotals.reasoningTokens),
+                    sub: "In " + formatTokens(codexTotals.inputTokens) + " · Out " + formatTokens(codexTotals.outputTokens),
                     colorIdx: 0
                 },
                 {
-                    title: "Codex Sessions",
-                    value: formatCount(codexTotals.sessions),
-                    sub: "Plan: " + ((quotaData && quotaData.codex && quotaData.codex.planType) ? quotaData.codex.planType.toUpperCase() : "--"),
+                    title: "Today Pulse",
+                    value: formatTokens(codexToday.tokens || 0),
+                    sub: (codexToday.requests || 0) + " sessions",
                     colorIdx: 2
                 },
                 {
-                    title: "Today Tokens",
-                    value: formatTokens(codexToday.tokens || 0),
-                    sub: (codexToday.requests || 0) + " sessions today",
+                    title: "Total Usage",
+                    value: formatTokens(codexTotals.tokens),
+                    sub: formatCount(codexTotals.sessions) + " sessions",
                     colorIdx: 3
                 }
             ];
@@ -196,9 +196,9 @@ Item {
                     colorIdx: 2
                 },
                 {
-                    title: "Speed & TTFT",
-                    value: (agyTotals.avgTokPerSec || "--") + " t/s",
-                    sub: "TTFT " + formatDuration(agyTotals.avgTtftMs) + " · p50 " + formatDuration(agyTotals.medianDurationMs),
+                    title: "Total Usage",
+                    value: formatTokens(agyTotals.tokens),
+                    sub: formatCount(agyTotals.requests) + " req · " + formatCount(agyTotals.sessions) + " sess",
                     colorIdx: 3
                 }
             ];
@@ -225,13 +225,13 @@ Item {
                 colorIdx: 0
             },
             {
-                title: "Today Combined",
+                title: "Today Pulse",
                 value: formatTokens(todayTokensAll),
-                sub: todayReqAll + " req/sess today",
+                sub: todayReqAll + " req/sess",
                 colorIdx: 2
             },
             {
-                title: "Total Footprint",
+                title: "Total Usage",
                 value: formatTokens(totalTokensAll),
                 sub: formatCount(agyTotals.requests) + " req · " + formatCount(codexTotals.sessions) + " sess",
                 colorIdx: 3
