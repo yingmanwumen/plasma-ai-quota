@@ -20,5 +20,11 @@
     <entry name="defaultMetric" type="String">
       <default>tokens</default>
     </entry>
+    <entry name="colorTheme" type="String">
+      <default>midnight</default>
+    </entry>
+    <entry name="showAgy3p" type="Bool">
+      <default>true</default>
+    </entry>
   </group>
 </kcfg>

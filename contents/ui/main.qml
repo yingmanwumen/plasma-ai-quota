@@ -7,6 +7,8 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.kirigami as Kirigami
 
+import "../code/themes.js" as Themes
+
 PlasmoidItem {
     id: root
 
@@ -22,6 +24,15 @@ PlasmoidItem {
     readonly property real bgOpacity: Math.max(0, Math.min(100, Plasmoid.configuration.bgOpacity)) / 100.0
     readonly property int heatmapWeeks: Math.max(8, Math.min(26, Plasmoid.configuration.heatmapWeeks))
     readonly property string defaultMetric: Plasmoid.configuration.defaultMetric || "tokens"
+    readonly property string colorTheme: Plasmoid.configuration.colorTheme || "midnight"
+    readonly property bool showAgy3p: Plasmoid.configuration.showAgy3p
+
+    readonly property var activeTheme: Themes.getTheme(colorTheme)
+    readonly property color themeBg: activeTheme.bg ? activeTheme.bg : Kirigami.Theme.backgroundColor
+    readonly property color themeText: activeTheme.text ? activeTheme.text : Kirigami.Theme.textColor
+    readonly property color themeMuted: activeTheme.muted ? activeTheme.muted : Qt.alpha(Kirigami.Theme.textColor, 0.62)
+    readonly property color themeBorder: activeTheme.border ? activeTheme.border : Qt.alpha(Kirigami.Theme.textColor, 0.14)
+    readonly property color themeTrack: activeTheme.track ? activeTheme.track : Qt.alpha(Kirigami.Theme.textColor, 0.13)
 
     readonly property string scriptPath: Qt.resolvedUrl("../scripts/collect_ai_quota.py").toString().replace(/^file:\/\//, "")
     property var quotaData: null
@@ -99,11 +110,17 @@ PlasmoidItem {
         DetailView {
             id: detailView
             anchors.fill: parent
+            focus: true
+            Keys.onEscapePressed: detailDialog.visible = false
             quotaData: root.quotaData
             loading: root.loading
             heatmapWeeks: root.heatmapWeeks
             defaultMetric: root.defaultMetric
+            colorTheme: root.colorTheme
+            showAgy3p: root.showAgy3p
+            showCloseButton: true
             onRefreshRequested: root.refreshLive()
+            onCloseRequested: detailDialog.visible = false
         }
     }
 
@@ -160,6 +177,9 @@ PlasmoidItem {
                 loading: root.loading
                 heatmapWeeks: root.heatmapWeeks
                 defaultMetric: root.defaultMetric
+                colorTheme: root.colorTheme
+                showAgy3p: root.showAgy3p
+                showCloseButton: false
                 onRefreshRequested: root.refreshLive()
             }
         }
@@ -170,9 +190,9 @@ PlasmoidItem {
             visible: !root.inPanel
             anchors.fill: parent
             radius: root.cornerRadius
-            color: Qt.rgba(0.08, 0.09, 0.13, root.bgOpacity)
+            color: Qt.alpha(root.themeBg, root.bgOpacity)
             border.width: root.bgOpacity > 0 ? 1 : 0
-            border.color: Qt.rgba(1, 1, 1, 0.12)
+            border.color: root.themeBorder
 
             MouseArea {
                 anchors.fill: parent
@@ -197,15 +217,15 @@ PlasmoidItem {
 
                     QQC2.Label {
                         text: "AI Quota"
-                        color: "#eef1f8"
+                        color: root.themeText
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
                         Layout.fillWidth: true
                     }
 
                     QQC2.Label {
-                        text: root.loading ? "Syncing..." : "Details ›"
-                        color: "#8e96ad"
+                        text: root.loading ? "Syncing..." : (detailDialog.visible ? "Close ✕" : "Details ›")
+                        color: root.themeMuted
                         font.pixelSize: 11
                     }
 
@@ -222,7 +242,7 @@ PlasmoidItem {
                             width: 14
                             height: 14
                             source: "view-refresh"
-                            color: "#8e96ad"
+                            color: root.themeMuted
                             opacity: root.loading ? 0.4 : 0.9
                         }
                     }
@@ -230,11 +250,16 @@ PlasmoidItem {
 
                 // Compact rows: only 5h & Weekly
                 Repeater {
-                    model: [
-                        { title: "AGY Gemini", p5: root.poolById("antigravity", "gemini-5h"), pw: root.poolById("antigravity", "gemini-weekly") },
-                        { title: "AGY Claude/GPT", p5: root.poolById("antigravity", "3p-5h"), pw: root.poolById("antigravity", "3p-weekly") },
-                        { title: "Codex", p5: root.poolById("codex", "codex-5h"), pw: root.poolById("codex", "codex-weekly") }
-                    ]
+                    model: {
+                        var rows = [
+                            { title: "AGY Gemini", p5: root.poolById("antigravity", "gemini-5h"), pw: root.poolById("antigravity", "gemini-weekly") }
+                        ];
+                        if (root.showAgy3p) {
+                            rows.push({ title: "AGY Claude/GPT", p5: root.poolById("antigravity", "3p-5h"), pw: root.poolById("antigravity", "3p-weekly") });
+                        }
+                        rows.push({ title: "Codex", p5: root.poolById("codex", "codex-5h"), pw: root.poolById("codex", "codex-weekly") });
+                        return rows;
+                    }
                     delegate: ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
@@ -242,7 +267,8 @@ PlasmoidItem {
 
                         QQC2.Label {
                             text: modelData.title
-                            color: "#cfd6e6"
+                            color: root.themeText
+                            opacity: 0.88
                             font.pixelSize: 11
                             font.weight: Font.Medium
                         }
@@ -257,14 +283,14 @@ PlasmoidItem {
                                 spacing: 5
                                 QQC2.Label {
                                     text: "5h"
-                                    color: "#8e96ad"
+                                    color: root.themeMuted
                                     font.pixelSize: 10
                                 }
                                 Rectangle {
                                     Layout.fillWidth: true
                                     height: 5
                                     radius: 2.5
-                                    color: Qt.rgba(1, 1, 1, 0.12)
+                                    color: root.themeTrack
                                     Rectangle {
                                         readonly property real pct: modelData.p5 ? modelData.p5.remainingPct : 0
                                         width: Math.max(0, Math.min(parent.width, parent.width * (pct / 100.0)))
@@ -275,7 +301,7 @@ PlasmoidItem {
                                 }
                                 QQC2.Label {
                                     text: modelData.p5 ? Math.round(modelData.p5.remainingPct) + "%" : "--"
-                                    color: "#eef1f8"
+                                    color: root.themeText
                                     font.pixelSize: 10
                                     font.weight: Font.DemiBold
                                     Layout.minimumWidth: 28
@@ -289,14 +315,14 @@ PlasmoidItem {
                                 spacing: 5
                                 QQC2.Label {
                                     text: "Wk"
-                                    color: "#8e96ad"
+                                    color: root.themeMuted
                                     font.pixelSize: 10
                                 }
                                 Rectangle {
                                     Layout.fillWidth: true
                                     height: 5
                                     radius: 2.5
-                                    color: Qt.rgba(1, 1, 1, 0.12)
+                                    color: root.themeTrack
                                     Rectangle {
                                         readonly property real pct: modelData.pw ? modelData.pw.remainingPct : 0
                                         width: Math.max(0, Math.min(parent.width, parent.width * (pct / 100.0)))
@@ -307,7 +333,7 @@ PlasmoidItem {
                                 }
                                 QQC2.Label {
                                     text: modelData.pw ? Math.round(modelData.pw.remainingPct) + "%" : "--"
-                                    color: "#eef1f8"
+                                    color: root.themeText
                                     font.pixelSize: 10
                                     font.weight: Font.DemiBold
                                     Layout.minimumWidth: 28

@@ -3,6 +3,8 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
+import "../code/themes.js" as Themes
+
 Item {
     id: detailRoot
 
@@ -10,7 +12,11 @@ Item {
     required property bool loading
     required property int heatmapWeeks
     required property string defaultMetric
+    required property string colorTheme
+    required property bool showAgy3p
+    property bool showCloseButton: true
     signal refreshRequested()
+    signal closeRequested()
 
     property string selectedSource: "all"       // "all" | "antigravity" | "codex"
     property string selectedMetric: defaultMetric || "tokens" // "tokens" | "requests"
@@ -21,12 +27,15 @@ Item {
     implicitWidth: 540
     implicitHeight: mainCol.implicitHeight + 32
 
-    readonly property color bgColor: "#14161f"
-    readonly property color cardColor: "#1b1e2b"
-    readonly property color borderColor: "#2a2f42"
-    readonly property color textColor: "#eef1f8"
-    readonly property color mutedColor: "#8e96ad"
-    readonly property color trackColor: "#25293a"
+    readonly property var activeTheme: Themes.getTheme(colorTheme)
+    readonly property color bgColor: activeTheme.bg ? activeTheme.bg : Kirigami.Theme.backgroundColor
+    readonly property color cardColor: activeTheme.card ? activeTheme.card : Qt.lighter(Kirigami.Theme.backgroundColor, 1.08)
+    readonly property color borderColor: activeTheme.border ? activeTheme.border : Qt.alpha(Kirigami.Theme.textColor, 0.16)
+    readonly property color textColor: activeTheme.text ? activeTheme.text : Kirigami.Theme.textColor
+    readonly property color mutedColor: activeTheme.muted ? activeTheme.muted : Qt.alpha(Kirigami.Theme.textColor, 0.62)
+    readonly property color trackColor: activeTheme.track ? activeTheme.track : Qt.alpha(Kirigami.Theme.textColor, 0.12)
+    readonly property color accentColor: activeTheme.accent ? activeTheme.accent : Kirigami.Theme.highlightColor
+    readonly property color codexAccentColor: activeTheme.codexAccent || "#40916c"
 
     function formatTokens(val) {
         var n = Number(val) || 0;
@@ -77,6 +86,7 @@ Item {
         if (agy && agy.pools) {
             for (var i = 0; i < agy.pools.length; i++) {
                 var p = agy.pools[i];
+                if (!detailRoot.showAgy3p && p.id.indexOf("3p") === 0) continue;
                 var shortGroup = p.id.indexOf("gemini") === 0 ? "Antigravity · Gemini" : "Antigravity · 3P";
                 list.push({
                     title: shortGroup + " (" + p.label + ")",
@@ -194,15 +204,15 @@ Item {
         if (val <= 0 || maxVal <= 0) return detailRoot.trackColor;
         var r = val / maxVal;
         if (selectedSource === "codex") {
-            if (r < 0.25) return "#1b4332";
-            if (r < 0.50) return "#2d6a4f";
-            if (r < 0.75) return "#40916c";
-            return "#52b788";
+            if (r < 0.25) return Qt.alpha(detailRoot.codexAccentColor, 0.35);
+            if (r < 0.50) return Qt.alpha(detailRoot.codexAccentColor, 0.55);
+            if (r < 0.75) return Qt.alpha(detailRoot.codexAccentColor, 0.78);
+            return detailRoot.codexAccentColor;
         }
-        if (r < 0.25) return "#1e3a5f";
-        if (r < 0.50) return "#2563eb";
-        if (r < 0.75) return "#38bdf8";
-        return "#7dd3fc";
+        if (r < 0.25) return Qt.alpha(detailRoot.accentColor, 0.35);
+        if (r < 0.50) return Qt.alpha(detailRoot.accentColor, 0.55);
+        if (r < 0.75) return Qt.alpha(detailRoot.accentColor, 0.78);
+        return detailRoot.accentColor;
     }
 
     Rectangle {
@@ -248,6 +258,14 @@ Item {
                 onClicked: detailRoot.refreshRequested()
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.text: "Refresh now"
+            }
+
+            QQC2.ToolButton {
+                visible: detailRoot.showCloseButton
+                icon.name: "window-close"
+                onClicked: detailRoot.closeRequested()
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: "Close (Esc)"
             }
         }
 
@@ -510,7 +528,7 @@ Item {
                                 width: Math.max(8, parent.width - 6)
                                 height: parent.barH
                                 radius: 3
-                                color: modelData.val > 0 ? (detailRoot.selectedSource === "codex" ? "#40916c" : "#38bdf8") : detailRoot.trackColor
+                                color: modelData.val > 0 ? (detailRoot.selectedSource === "codex" ? detailRoot.codexAccentColor : detailRoot.accentColor) : detailRoot.trackColor
                                 opacity: barHover.containsMouse ? 1.0 : 0.85
                             }
 
