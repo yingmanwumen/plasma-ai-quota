@@ -1,0 +1,323 @@
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import QtQuick.Window
+import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as Plasma5Support
+import org.kde.kirigami as Kirigami
+
+PlasmoidItem {
+    id: root
+
+    readonly property bool isHorizontalPanel: Plasmoid.formFactor === PlasmaCore.Types.Horizontal
+    readonly property bool isVerticalPanel: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property bool inPanel: isHorizontalPanel || isVerticalPanel
+
+    preferredRepresentation: inPanel ? compactRepresentation : fullRepresentation
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
+
+    readonly property int refreshIntervalMs: Math.max(1, Plasmoid.configuration.refreshMinutes) * 60000
+    readonly property int cornerRadius: Math.max(0, Math.min(32, Plasmoid.configuration.cornerRadius))
+    readonly property real bgOpacity: Math.max(0, Math.min(100, Plasmoid.configuration.bgOpacity)) / 100.0
+    readonly property int heatmapWeeks: Math.max(8, Math.min(26, Plasmoid.configuration.heatmapWeeks))
+    readonly property string defaultMetric: Plasmoid.configuration.defaultMetric || "tokens"
+
+    readonly property string scriptPath: Qt.resolvedUrl("../scripts/collect_ai_quota.py").toString().replace(/^file:\/\//, "")
+    property var quotaData: null
+    property bool loading: false
+
+    function poolById(providerKey, poolId) {
+        if (!quotaData || !quotaData[providerKey] || !quotaData[providerKey].pools) return null;
+        var pools = quotaData[providerKey].pools;
+        for (var i = 0; i < pools.length; i++) {
+            if (pools[i].id === poolId) return pools[i];
+        }
+        return null;
+    }
+
+    function pctColor(pct) {
+        if (pct === null || pct === undefined) return "#8e96ad";
+        if (pct >= 50) return "#34d399";
+        if (pct >= 20) return "#fbbf24";
+        return "#f87171";
+    }
+
+    function loadCached() {
+        dataSource.connectSource("python3 \"" + scriptPath + "\" --cached");
+    }
+
+    function refreshLive() {
+        if (loading) return;
+        loading = true;
+        dataSource.connectSource("python3 \"" + scriptPath + "\"");
+    }
+
+    Component.onCompleted: {
+        loadCached();
+        refreshLive();
+    }
+
+    Timer {
+        id: refreshTimer
+        interval: root.refreshIntervalMs
+        running: root.visible
+        repeat: true
+        onTriggered: root.refreshLive()
+    }
+
+    Plasma5Support.DataSource {
+        id: dataSource
+        engine: "executable"
+        onNewData: function(sourceName, data) {
+            var stdout = (data && data.stdout) ? data.stdout.trim() : "";
+            if (stdout.length > 0) {
+                try {
+                    root.quotaData = JSON.parse(stdout);
+                } catch (e) {
+                }
+            }
+            if (sourceName.indexOf("--cached") === -1) {
+                root.loading = false;
+            }
+            disconnectSource(sourceName);
+        }
+    }
+
+    // Floating Detail Window for Desktop Mode (opens on the same screen as the widget)
+    Window {
+        id: detailDialog
+        flags: Qt.Popup | Qt.FramelessWindowHint
+        color: "transparent"
+        transientParent: fullRoot.Window.window
+        width: detailView.implicitWidth
+        height: detailView.implicitHeight
+        onActiveChanged: {
+            if (!active) visible = false;
+        }
+
+        DetailView {
+            id: detailView
+            anchors.fill: parent
+            quotaData: root.quotaData
+            loading: root.loading
+            heatmapWeeks: root.heatmapWeeks
+            defaultMetric: root.defaultMetric
+            onRefreshRequested: root.refreshLive()
+        }
+    }
+
+    // Panel Compact View
+    compactRepresentation: MouseArea {
+        id: compactRoot
+        Layout.minimumWidth: compactRow.implicitWidth + 16
+        Layout.preferredWidth: Layout.minimumWidth
+        Layout.minimumHeight: Kirigami.Units.gridUnit
+        onClicked: root.expanded = !root.expanded
+
+        readonly property var agy5h: root.poolById("antigravity", "gemini-5h")
+        readonly property var codex5h: root.poolById("codex", "codex-5h")
+
+        RowLayout {
+            id: compactRow
+            anchors.centerIn: parent
+            spacing: 8
+
+            QQC2.Label {
+                text: "AGY " + (compactRoot.agy5h ? Math.round(compactRoot.agy5h.remainingPct) + "%" : "--")
+                color: root.pctColor(compactRoot.agy5h ? compactRoot.agy5h.remainingPct : null)
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+
+            QQC2.Label {
+                text: "CDX " + (compactRoot.codex5h ? Math.round(compactRoot.codex5h.remainingPct) + "%" : "--")
+                color: root.pctColor(compactRoot.codex5h ? compactRoot.codex5h.remainingPct : null)
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+        }
+    }
+
+    // Default View:
+    // - On Panel popup: shows full DetailView
+    // - On Desktop: shows compact 5h + Weekly card, click to open DetailDialog
+    fullRepresentation: Item {
+        id: fullRoot
+        implicitWidth: root.inPanel ? detailLoader.implicitWidth : 352
+        implicitHeight: root.inPanel ? detailLoader.implicitHeight : (desktopCol.implicitHeight + 24)
+        Layout.minimumWidth: root.inPanel ? 540 : 250
+        Layout.minimumHeight: root.inPanel ? 420 : (desktopCol.implicitHeight + 24)
+        Layout.preferredWidth: implicitWidth
+        Layout.preferredHeight: implicitHeight
+
+        Loader {
+            id: detailLoader
+            active: root.inPanel
+            anchors.fill: parent
+            sourceComponent: DetailView {
+                quotaData: root.quotaData
+                loading: root.loading
+                heatmapWeeks: root.heatmapWeeks
+                defaultMetric: root.defaultMetric
+                onRefreshRequested: root.refreshLive()
+            }
+        }
+
+        // Desktop Compact Card (only 5h & Weekly progress)
+        Rectangle {
+            id: desktopCard
+            visible: !root.inPanel
+            anchors.fill: parent
+            radius: root.cornerRadius
+            color: Qt.rgba(0.08, 0.09, 0.13, root.bgOpacity)
+            border.width: root.bgOpacity > 0 ? 1 : 0
+            border.color: Qt.rgba(1, 1, 1, 0.12)
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: detailDialog.visible = !detailDialog.visible
+            }
+
+            ColumnLayout {
+                id: desktopCol
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                    margins: 12
+                }
+                spacing: 8
+
+                // Header
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    QQC2.Label {
+                        text: "AI Quota"
+                        color: "#eef1f8"
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        Layout.fillWidth: true
+                    }
+
+                    QQC2.Label {
+                        text: root.loading ? "Syncing..." : "Details ›"
+                        color: "#8e96ad"
+                        font.pixelSize: 11
+                    }
+
+                    MouseArea {
+                        width: 20
+                        height: 20
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: function(mouse) {
+                            mouse.accepted = true;
+                            root.refreshLive();
+                        }
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: 14
+                            height: 14
+                            source: "view-refresh"
+                            color: "#8e96ad"
+                            opacity: root.loading ? 0.4 : 0.9
+                        }
+                    }
+                }
+
+                // Compact rows: only 5h & Weekly
+                Repeater {
+                    model: [
+                        { title: "AGY Gemini", p5: root.poolById("antigravity", "gemini-5h"), pw: root.poolById("antigravity", "gemini-weekly") },
+                        { title: "AGY Claude/GPT", p5: root.poolById("antigravity", "3p-5h"), pw: root.poolById("antigravity", "3p-weekly") },
+                        { title: "Codex", p5: root.poolById("codex", "codex-5h"), pw: root.poolById("codex", "codex-weekly") }
+                    ]
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 3
+
+                        QQC2.Label {
+                            text: modelData.title
+                            color: "#cfd6e6"
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            // 5h progress
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 5
+                                QQC2.Label {
+                                    text: "5h"
+                                    color: "#8e96ad"
+                                    font.pixelSize: 10
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 5
+                                    radius: 2.5
+                                    color: Qt.rgba(1, 1, 1, 0.12)
+                                    Rectangle {
+                                        readonly property real pct: modelData.p5 ? modelData.p5.remainingPct : 0
+                                        width: Math.max(0, Math.min(parent.width, parent.width * (pct / 100.0)))
+                                        height: parent.height
+                                        radius: 2.5
+                                        color: root.pctColor(modelData.p5 ? modelData.p5.remainingPct : null)
+                                    }
+                                }
+                                QQC2.Label {
+                                    text: modelData.p5 ? Math.round(modelData.p5.remainingPct) + "%" : "--"
+                                    color: "#eef1f8"
+                                    font.pixelSize: 10
+                                    font.weight: Font.DemiBold
+                                    Layout.minimumWidth: 28
+                                    horizontalAlignment: Text.AlignRight
+                                }
+                            }
+
+                            // Weekly progress
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 5
+                                QQC2.Label {
+                                    text: "Wk"
+                                    color: "#8e96ad"
+                                    font.pixelSize: 10
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 5
+                                    radius: 2.5
+                                    color: Qt.rgba(1, 1, 1, 0.12)
+                                    Rectangle {
+                                        readonly property real pct: modelData.pw ? modelData.pw.remainingPct : 0
+                                        width: Math.max(0, Math.min(parent.width, parent.width * (pct / 100.0)))
+                                        height: parent.height
+                                        radius: 2.5
+                                        color: root.pctColor(modelData.pw ? modelData.pw.remainingPct : null)
+                                    }
+                                }
+                                QQC2.Label {
+                                    text: modelData.pw ? Math.round(modelData.pw.remainingPct) + "%" : "--"
+                                    color: "#eef1f8"
+                                    font.pixelSize: 10
+                                    font.weight: Font.DemiBold
+                                    Layout.minimumWidth: 28
+                                    horizontalAlignment: Text.AlignRight
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

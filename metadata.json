@@ -1,0 +1,19 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "ymwm"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Monitor Antigravity and Codex 5h/weekly quotas, usage heatmap, and daily bar charts",
+        "EnabledByDefault": true,
+        "Icon": "utilities-system-monitor",
+        "Id": "com.ymwm.aiquota",
+        "License": "MIT",
+        "Name": "AI Quota",
+        "Version": "1.0.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
