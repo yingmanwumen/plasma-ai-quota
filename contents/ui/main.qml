@@ -177,7 +177,7 @@ PlasmoidItem {
         id: fullRoot
         implicitWidth: root.inPanel ? detailLoader.implicitWidth : 352
         implicitHeight: root.inPanel ? detailLoader.implicitHeight : (desktopCol.implicitHeight + 24)
-        Layout.minimumWidth: root.inPanel ? 580 : 260
+        Layout.minimumWidth: root.inPanel ? 680 : 260
         Layout.minimumHeight: root.inPanel ? 480 : (desktopCol.implicitHeight + 24)
         Layout.maximumHeight: root.inPanel ? -1 : (desktopCol.implicitHeight + 24)
         Layout.preferredWidth: implicitWidth

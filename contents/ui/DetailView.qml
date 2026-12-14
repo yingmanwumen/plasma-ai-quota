@@ -25,8 +25,9 @@ Item {
     property int barDays: 14
     property string hoveredHeatmapText: ""
     property string hoveredBarText: ""
+    property string hoveredHourText: ""
 
-    implicitWidth: 580
+    implicitWidth: 680
     implicitHeight: mainCol.implicitHeight + 32
 
     readonly property var activeTheme: Themes.getTheme(colorTheme)
@@ -64,13 +65,6 @@ Item {
         return String(Math.round(n));
     }
 
-    function formatDuration(ms) {
-        var v = Number(ms) || 0;
-        if (v <= 0) return "--";
-        if (v >= 1000) return (v / 1000).toFixed(1) + "s";
-        return Math.round(v) + "ms";
-    }
-
     function formatReset(epochSec) {
         if (!epochSec) return "--";
         var nowSec = Math.floor(Date.now() / 1000);
@@ -103,7 +97,6 @@ Item {
                     title: (isGem ? "Antigravity · Gemini" : "Antigravity · 3P") + " (" + p.label + ")",
                     colorIdx: isGem ? 0 : 3,
                     remainingPct: p.remainingPct,
-                    usedPct: p.usedPct,
                     resetsAt: p.resetsAt
                 });
             }
@@ -116,7 +109,6 @@ Item {
                     title: (cp.group || "Codex") + " (" + cp.label + ")",
                     colorIdx: 1,
                     remainingPct: cp.remainingPct,
-                    usedPct: cp.usedPct,
                     resetsAt: cp.resetsAt
                 });
             }
@@ -143,6 +135,32 @@ Item {
     readonly property var agyTotals: (quotaData && quotaData.antigravity && quotaData.antigravity.totals) ? quotaData.antigravity.totals : ({})
     readonly property var agyToday: (quotaData && quotaData.antigravity && quotaData.antigravity.today) ? quotaData.antigravity.today : ({})
     readonly property var codexTotals: (quotaData && quotaData.codex && quotaData.codex.totals) ? quotaData.codex.totals : ({})
+
+    readonly property var tokenBreakdown: {
+        var cacheR = 0;
+        var uncachedIn = 0;
+        var outTok = 0;
+        if (selectedSource !== "codex") {
+            cacheR += Number(agyTotals.cacheReadTokens) || 0;
+            uncachedIn += Number(agyTotals.inputTokens) || 0;
+            outTok += Number(agyTotals.outputTokens) || 0;
+        }
+        if (selectedSource !== "antigravity") {
+            cacheR += Number(codexTotals.cacheReadTokens) || 0;
+            uncachedIn += Number(codexTotals.inputTokens) || 0;
+            outTok += Number(codexTotals.outputTokens) || 0;
+        }
+        var sum = cacheR + uncachedIn + outTok;
+        return {
+            cacheRead: cacheR,
+            uncachedIn: uncachedIn,
+            output: outTok,
+            total: sum,
+            cachePct: sum > 0 ? (cacheR / sum) * 100.0 : 0,
+            inPct: sum > 0 ? (uncachedIn / sum) * 100.0 : 0,
+            outPct: sum > 0 ? (outTok / sum) * 100.0 : 0
+        };
+    }
 
     readonly property var kpiCards: {
         var todayKey = dateKey(new Date());
@@ -242,21 +260,31 @@ Item {
     readonly property var topModelsList: {
         if (!quotaData) return [];
         var merged = [];
+        var maxTok = 0;
+        var sumTok = 0;
         var addFrom = function(srcMap, tag, cIdx) {
             if (!srcMap) return;
             var keys = Object.keys(srcMap);
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
                 var m = srcMap[k];
-                if (m && (m.tokens || 0) > 0) {
-                    merged.push({ name: k, tag: tag, colorIdx: cIdx, tokens: m.tokens || 0, requests: m.requests || 0 });
+                var t = m ? (Number(m.tokens) || 0) : 0;
+                if (t > 0) {
+                    sumTok += t;
+                    if (t > maxTok) maxTok = t;
+                    merged.push({ name: k, tag: tag, colorIdx: cIdx, tokens: t, requests: m.requests || 0 });
                 }
             }
         };
         if (selectedSource !== "codex" && quotaData.antigravity) addFrom(quotaData.antigravity.models, "Antigravity", 0);
         if (selectedSource !== "antigravity" && quotaData.codex) addFrom(quotaData.codex.models, "Codex", 1);
         merged.sort(function(a, b) { return b.tokens - a.tokens; });
-        return merged.slice(0, 4);
+        var top = merged.slice(0, 4);
+        for (var j = 0; j < top.length; j++) {
+            top[j].ratio = maxTok > 0 ? (top[j].tokens / maxTok) : 0;
+            top[j].sharePct = sumTok > 0 ? ((top[j].tokens / sumTok) * 100).toFixed(1) : "0.0";
+        }
+        return top;
     }
 
     readonly property var heatmapCells: {
@@ -292,21 +320,62 @@ Item {
         today.setHours(0, 0, 0, 0);
         var list = [];
         var maxVal = 0;
+        var cum = 0;
         for (var i = barDays - 1; i >= 0; i--) {
             var cur = new Date(today.getTime() - i * 86400000);
             var key = dateKey(cur);
             var entry = map[key];
             var val = metricValue(entry);
+            var agyVal = 0;
+            var cdxVal = 0;
+            if (entry) {
+                if (selectedSource === "all") {
+                    agyVal = selectedMetric === "requests" ? (Number(entry.agyRequests) || 0) : (Number(entry.agyTokens) || 0);
+                    cdxVal = selectedMetric === "requests" ? (Number(entry.codexRequests) || 0) : (Number(entry.codexTokens) || 0);
+                } else if (selectedSource === "antigravity") {
+                    agyVal = val;
+                } else {
+                    cdxVal = val;
+                }
+            }
+            cum += val;
             if (val > maxVal) maxVal = val;
             list.push({
                 date: key,
                 shortDate: key.slice(5),
                 val: val,
+                agyVal: agyVal,
+                cdxVal: cdxVal,
+                cumVal: cum,
                 tokens: entry ? (entry.tokens || 0) : 0,
                 requests: entry ? (entry.requests || 0) : 0
             });
         }
+        return { items: list, maxVal: maxVal, maxCum: cum };
+    }
+
+    readonly property var hourlyEntries: {
+        var agyH = (quotaData && quotaData.antigravity && quotaData.antigravity.hourly) ? quotaData.antigravity.hourly : [];
+        var cdxH = (quotaData && quotaData.codex && quotaData.codex.hourly) ? quotaData.codex.hourly : [];
+        var list = [];
+        var maxVal = 0;
+        for (var h = 0; h < 24; h++) {
+            var a = agyH[h] || ({ tokens: 0, requests: 0 });
+            var c = cdxH[h] || ({ tokens: 0, requests: 0 });
+            var tok = (selectedSource !== "codex" ? (Number(a.tokens) || 0) : 0) + (selectedSource !== "antigravity" ? (Number(c.tokens) || 0) : 0);
+            var req = (selectedSource !== "codex" ? (Number(a.requests) || 0) : 0) + (selectedSource !== "antigravity" ? (Number(c.requests) || 0) : 0);
+            var v = selectedMetric === "requests" ? req : tok;
+            if (v > maxVal) maxVal = v;
+            list.push({ hour: h, label: ("0" + h).slice(-2), val: v, tokens: tok, requests: req });
+        }
         return { items: list, maxVal: maxVal };
+    }
+
+    onTokenBreakdownChanged: donutCanvas.requestPaint()
+    onBarEntriesChanged: cumCanvas.requestPaint()
+    onColorThemeChanged: {
+        donutCanvas.requestPaint();
+        cumCanvas.requestPaint();
     }
 
     function heatColor(val, maxVal) {
@@ -329,12 +398,7 @@ Item {
 
     ColumnLayout {
         id: mainCol
-        anchors {
-            left: parent.left
-            right: parent.right
-            top: parent.top
-            margins: 16
-        }
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
         spacing: 10
 
         // Header
@@ -373,19 +437,21 @@ Item {
             }
         }
 
-        // Quota Pools Card
+        // Quota Pools (compact 2-column grid)
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: poolsCol.implicitHeight + 20
+            implicitHeight: poolsGrid.implicitHeight + 18
             radius: 12
             color: detailRoot.cardColor
             border.width: 1
             border.color: detailRoot.borderColor
 
-            ColumnLayout {
-                id: poolsCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                spacing: 8
+            GridLayout {
+                id: poolsGrid
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 9 }
+                columns: 2
+                columnSpacing: 14
+                rowSpacing: 7
 
                 Repeater {
                     model: detailRoot.allPools()
@@ -399,21 +465,22 @@ Item {
                             QQC2.Label {
                                 text: modelData.title
                                 color: detailRoot.textColor
-                                font.pixelSize: 12
+                                font.pixelSize: 11
                                 font.weight: Font.Medium
                                 Layout.fillWidth: true
+                                elide: Text.ElideRight
                             }
                             QQC2.Label {
-                                text: "Reset " + detailRoot.formatReset(modelData.resetsAt)
+                                text: detailRoot.formatReset(modelData.resetsAt)
                                 color: detailRoot.mutedColor
-                                font.pixelSize: 11
+                                font.pixelSize: 10
                             }
                             QQC2.Label {
                                 text: modelData.remainingPct.toFixed(1) + "%"
                                 color: detailRoot.textColor
-                                font.pixelSize: 12
+                                font.pixelSize: 11
                                 font.weight: Font.DemiBold
-                                Layout.minimumWidth: 48
+                                Layout.minimumWidth: 42
                                 horizontalAlignment: Text.AlignRight
                             }
                         }
@@ -482,148 +549,489 @@ Item {
             }
         }
 
-        // Heatmap Card
-        Rectangle {
+        // 2-Column Charts Grid (6 Visualizations)
+        GridLayout {
             Layout.fillWidth: true
-            implicitHeight: heatCol.implicitHeight + 18
-            radius: 12
-            color: detailRoot.cardColor
-            border.width: 1
-            border.color: detailRoot.borderColor
+            columns: 2
+            columnSpacing: 10
+            rowSpacing: 10
 
-            ColumnLayout {
-                id: heatCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                spacing: 6
+            // 1. Activity Heatmap (16w)
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 152
+                radius: 12
+                color: detailRoot.cardColor
+                border.width: 1
+                border.color: detailRoot.borderColor
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    QQC2.Label {
-                        text: "Activity Heatmap (" + detailRoot.heatmapCells.weeks + "w)"
-                        color: detailRoot.textColor
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 6
+
+                    RowLayout {
                         Layout.fillWidth: true
+                        QQC2.Label {
+                            text: "Heatmap (" + detailRoot.heatmapCells.weeks + "w)"
+                            color: detailRoot.textColor
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            Layout.fillWidth: true
+                        }
+                        QQC2.Label {
+                            text: detailRoot.hoveredHeatmapText !== "" ? detailRoot.hoveredHeatmapText : "Hover cell"
+                            color: detailRoot.mutedColor
+                            font.pixelSize: 9
+                            elide: Text.ElideLeft
+                        }
                     }
-                    QQC2.Label {
-                        text: detailRoot.hoveredHeatmapText !== "" ? detailRoot.hoveredHeatmapText : "Hover cell for details"
-                        color: detailRoot.mutedColor
-                        font.pixelSize: 11
-                    }
-                }
 
-                Grid {
-                    Layout.alignment: Qt.AlignHCenter
-                    flow: Grid.TopToBottom
-                    rows: 7
-                    columns: detailRoot.heatmapCells.weeks
-                    rowSpacing: 3
-                    columnSpacing: 3
+                    Grid {
+                        Layout.alignment: Qt.AlignCenter
+                        flow: Grid.TopToBottom
+                        rows: 7
+                        columns: detailRoot.heatmapCells.weeks
+                        rowSpacing: 3
+                        columnSpacing: 3
 
-                    Repeater {
-                        model: detailRoot.heatmapCells.cells
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: 14
-                            height: 14
-                            radius: 3
-                            color: detailRoot.heatColor(modelData.val, detailRoot.heatmapCells.maxVal)
-                            border.width: cellHover.containsMouse ? 1 : 0
-                            border.color: detailRoot.textColor
+                        Repeater {
+                            model: detailRoot.heatmapCells.cells
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 12
+                                height: 12
+                                radius: 2.5
+                                color: detailRoot.heatColor(modelData.val, detailRoot.heatmapCells.maxVal)
+                                border.width: cellHover.containsMouse ? 1 : 0
+                                border.color: detailRoot.textColor
 
-                            MouseArea {
-                                id: cellHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onEntered: detailRoot.hoveredHeatmapText = modelData.date + " · " + detailRoot.formatTokens(modelData.tokens) + " tok · " + modelData.requests + " req"
-                                onExited: detailRoot.hoveredHeatmapText = ""
+                                MouseArea {
+                                    id: cellHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onEntered: detailRoot.hoveredHeatmapText = modelData.date.slice(5) + " · " + detailRoot.formatTokens(modelData.tokens) + " · " + modelData.requests + "r"
+                                    onExited: detailRoot.hoveredHeatmapText = ""
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Bar Chart Card (Last 14 Days)
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: barCol.implicitHeight + 18
-            radius: 12
-            color: detailRoot.cardColor
-            border.width: 1
-            border.color: detailRoot.borderColor
+            // 2. Token Composition Donut Chart
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 152
+                radius: 12
+                color: detailRoot.cardColor
+                border.width: 1
+                border.color: detailRoot.borderColor
 
-            ColumnLayout {
-                id: barCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                spacing: 6
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 6
 
-                RowLayout {
-                    Layout.fillWidth: true
                     QQC2.Label {
-                        text: "Daily Usage (Last " + detailRoot.barDays + "d)"
+                        text: "Token Composition"
                         color: detailRoot.textColor
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        Layout.fillWidth: true
-                    }
-                    QQC2.Label {
-                        text: detailRoot.hoveredBarText !== "" ? detailRoot.hoveredBarText : ("Peak: " + (detailRoot.selectedMetric === "requests" ? detailRoot.formatCount(detailRoot.barEntries.maxVal) : detailRoot.formatTokens(detailRoot.barEntries.maxVal)))
-                        color: detailRoot.mutedColor
                         font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 12
+
+                        Item {
+                            width: 96
+                            height: 96
+                            Canvas {
+                                id: donutCanvas
+                                anchors.fill: parent
+                                onPaint: {
+                                    var ctx = getContext("2d");
+                                    ctx.reset();
+                                    var cx = width / 2;
+                                    var cy = height / 2;
+                                    var r = 36;
+                                    var lw = 12;
+                                    var tb = detailRoot.tokenBreakdown;
+                                    var segs = [
+                                        { val: tb.cacheRead, color: detailRoot.barEndColor(1) },
+                                        { val: tb.uncachedIn, color: detailRoot.barEndColor(0) },
+                                        { val: tb.output, color: detailRoot.barEndColor(2) }
+                                    ];
+                                    ctx.lineWidth = lw;
+                                    ctx.lineCap = "butt";
+                                    ctx.beginPath();
+                                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                                    ctx.strokeStyle = detailRoot.trackColor;
+                                    ctx.stroke();
+
+                                    if (tb.total > 0) {
+                                        var ang = -Math.PI / 2;
+                                        for (var i = 0; i < segs.length; i++) {
+                                            if (segs[i].val <= 0) continue;
+                                            var sweep = (segs[i].val / tb.total) * Math.PI * 2;
+                                            ctx.beginPath();
+                                            ctx.arc(cx, cy, r, ang, ang + sweep);
+                                            ctx.strokeStyle = segs[i].color;
+                                            ctx.stroke();
+                                            ang += sweep;
+                                        }
+                                    }
+                                }
+                            }
+                            Column {
+                                anchors.centerIn: parent
+                                QQC2.Label {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: detailRoot.tokenBreakdown.cachePct.toFixed(0) + "%"
+                                    color: detailRoot.textColor
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                QQC2.Label {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "Cache"
+                                    color: detailRoot.mutedColor
+                                    font.pixelSize: 9
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Repeater {
+                                model: [
+                                    { label: "Cache Read", val: detailRoot.tokenBreakdown.cacheRead, pct: detailRoot.tokenBreakdown.cachePct, cIdx: 1 },
+                                    { label: "Uncached In", val: detailRoot.tokenBreakdown.uncachedIn, pct: detailRoot.tokenBreakdown.inPct, cIdx: 0 },
+                                    { label: "Output", val: detailRoot.tokenBreakdown.output, pct: detailRoot.tokenBreakdown.outPct, cIdx: 2 }
+                                ]
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 5
+                                    Rectangle { width: 7; height: 7; radius: 3.5; color: detailRoot.barEndColor(modelData.cIdx) }
+                                    QQC2.Label { text: modelData.label; color: detailRoot.textColor; font.pixelSize: 10; Layout.fillWidth: true }
+                                    QQC2.Label { text: detailRoot.formatTokens(modelData.val); color: detailRoot.mutedColor; font.pixelSize: 10 }
+                                }
+                            }
+                        }
                     }
                 }
+            }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 84
+            // 3. Dual-Series Stacked Daily Bar Chart (14d)
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 132
+                radius: 12
+                color: detailRoot.cardColor
+                border.width: 1
+                border.color: detailRoot.borderColor
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
                     spacing: 4
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label {
+                            text: "Daily Usage (14d)"
+                            color: detailRoot.textColor
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            Layout.fillWidth: true
+                        }
+                        QQC2.Label {
+                            text: detailRoot.hoveredBarText !== "" ? detailRoot.hoveredBarText : ("Peak " + (detailRoot.selectedMetric === "requests" ? detailRoot.formatCount(detailRoot.barEntries.maxVal) : detailRoot.formatTokens(detailRoot.barEntries.maxVal)))
+                            color: detailRoot.mutedColor
+                            font.pixelSize: 9
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 3
+
+                        Repeater {
+                            model: detailRoot.barEntries.items
+                            delegate: Item {
+                                id: barDel
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                readonly property int usableH: Math.max(8, height - 15)
+                                readonly property int totalH: detailRoot.barEntries.maxVal > 0 && modelData.val > 0 ? Math.max(4, Math.round((modelData.val / detailRoot.barEntries.maxVal) * usableH)) : 0
+                                readonly property int cdxH: modelData.val > 0 ? Math.round((modelData.cdxVal / modelData.val) * totalH) : 0
+                                readonly property int agyH: Math.max(0, totalH - cdxH)
+
+                                Column {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: dayLbl.top
+                                    anchors.bottomMargin: 3
+                                    width: Math.max(8, parent.width - 4)
+                                    spacing: 0
+
+                                    Rectangle {
+                                        visible: barDel.totalH === 0
+                                        width: parent.width
+                                        height: 2
+                                        radius: 1
+                                        color: detailRoot.trackColor
+                                    }
+                                    Rectangle {
+                                        visible: barDel.cdxH > 0
+                                        width: parent.width
+                                        height: barDel.cdxH
+                                        radius: 2
+                                        color: detailRoot.barEndColor(1)
+                                        opacity: barHover.containsMouse ? 1.0 : 0.88
+                                    }
+                                    Rectangle {
+                                        visible: barDel.agyH > 0
+                                        width: parent.width
+                                        height: barDel.agyH
+                                        radius: 2
+                                        color: detailRoot.barEndColor(0)
+                                        opacity: barHover.containsMouse ? 1.0 : 0.88
+                                    }
+                                }
+
+                                QQC2.Label {
+                                    id: dayLbl
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    text: modelData.shortDate.slice(3)
+                                    color: detailRoot.mutedColor
+                                    font.pixelSize: 8
+                                }
+
+                                MouseArea {
+                                    id: barHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onEntered: detailRoot.hoveredBarText = modelData.shortDate + " · " + detailRoot.formatTokens(modelData.tokens) + " · " + modelData.requests + "r"
+                                    onExited: detailRoot.hoveredBarText = ""
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. 14d Cumulative Growth Area Chart
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 132
+                radius: 12
+                color: detailRoot.cardColor
+                border.width: 1
+                border.color: detailRoot.borderColor
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label {
+                            text: "14d Cumulative Trend"
+                            color: detailRoot.textColor
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            Layout.fillWidth: true
+                        }
+                        QQC2.Label {
+                            text: detailRoot.selectedMetric === "requests" ? detailRoot.formatCount(detailRoot.barEntries.maxCum) : detailRoot.formatTokens(detailRoot.barEntries.maxCum)
+                            color: detailRoot.barEndColor(0)
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    Canvas {
+                        id: cumCanvas
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        onPaint: {
+                            var ctx = getContext("2d");
+                            ctx.reset();
+                            var items = detailRoot.barEntries.items;
+                            var maxC = detailRoot.barEntries.maxCum;
+                            if (!items || items.length < 2 || maxC <= 0) return;
+
+                            var pad = 6;
+                            var w = width - pad * 2;
+                            var h = height - pad * 2;
+                            var lineColor = detailRoot.barEndColor(detailRoot.selectedSource === "codex" ? 1 : 0);
+
+                            ctx.beginPath();
+                            for (var i = 0; i < items.length; i++) {
+                                var x = pad + (i / (items.length - 1)) * w;
+                                var y = pad + h - (items[i].cumVal / maxC) * h;
+                                if (i === 0) ctx.moveTo(x, y);
+                                else ctx.lineTo(x, y);
+                            }
+                            ctx.lineWidth = 2;
+                            ctx.strokeStyle = lineColor;
+                            ctx.stroke();
+
+                            ctx.lineTo(pad + w, pad + h);
+                            ctx.lineTo(pad, pad + h);
+                            ctx.closePath();
+                            var grad = ctx.createLinearGradient(0, pad, 0, pad + h);
+                            grad.addColorStop(0, Qt.alpha(lineColor, 0.35));
+                            grad.addColorStop(1, Qt.alpha(lineColor, 0.02));
+                            ctx.fillStyle = grad;
+                            ctx.fill();
+                        }
+                    }
+                }
+            }
+
+            // 5. 24h Activity Rhythm
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 120
+                radius: 12
+                color: detailRoot.cardColor
+                border.width: 1
+                border.color: detailRoot.borderColor
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label {
+                            text: "24h Activity Rhythm"
+                            color: detailRoot.textColor
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            Layout.fillWidth: true
+                        }
+                        QQC2.Label {
+                            text: detailRoot.hoveredHourText !== "" ? detailRoot.hoveredHourText : "00–23h local"
+                            color: detailRoot.mutedColor
+                            font.pixelSize: 9
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 2
+
+                        Repeater {
+                            model: detailRoot.hourlyEntries.items
+                            delegate: Item {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                readonly property real ratio: detailRoot.hourlyEntries.maxVal > 0 ? (modelData.val / detailRoot.hourlyEntries.maxVal) : 0
+                                readonly property int barH: modelData.val > 0 ? Math.max(3, Math.round(ratio * (height - 14))) : 2
+
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: hrLbl.top
+                                    anchors.bottomMargin: 2
+                                    width: Math.max(4, parent.width - 2)
+                                    height: parent.barH
+                                    radius: 2
+                                    color: modelData.val > 0 ? detailRoot.barEndColor(2) : detailRoot.trackColor
+                                    opacity: hrHover.containsMouse ? 1.0 : 0.85
+                                }
+
+                                QQC2.Label {
+                                    id: hrLbl
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    text: (modelData.hour % 6 === 0) ? modelData.label : ""
+                                    color: detailRoot.mutedColor
+                                    font.pixelSize: 8
+                                }
+
+                                MouseArea {
+                                    id: hrHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onEntered: detailRoot.hoveredHourText = modelData.label + ":00 · " + detailRoot.formatTokens(modelData.tokens) + " · " + modelData.requests + "r"
+                                    onExited: detailRoot.hoveredHourText = ""
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 6. Top Models Horizontal Bar Chart
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 120
+                radius: 12
+                color: detailRoot.cardColor
+                border.width: 1
+                border.color: detailRoot.borderColor
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 5
+
+                    QQC2.Label {
+                        text: "Top Models Share"
+                        color: detailRoot.textColor
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+
                     Repeater {
-                        model: detailRoot.barEntries.items
-                        delegate: Item {
-                            id: barDelegate
+                        model: detailRoot.topModelsList
+                        delegate: ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
+                            spacing: 2
 
-                            readonly property real ratio: detailRoot.barEntries.maxVal > 0 ? (modelData.val / detailRoot.barEntries.maxVal) : 0
-                            readonly property int barH: modelData.val > 0 ? Math.max(4, Math.round(ratio * (height - 16))) : 2
-                            readonly property int cIdx: detailRoot.selectedSource === "codex" ? 1 : 0
-
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: dayLbl.top
-                                anchors.bottomMargin: 4
-                                width: Math.max(10, parent.width - 6)
-                                height: barDelegate.barH
-                                radius: 3
-                                opacity: barHover.containsMouse ? 1.0 : 0.88
-                                color: modelData.val > 0 ? detailRoot.barEndColor(barDelegate.cIdx) : detailRoot.trackColor
-                                gradient: modelData.val > 0 ? barGrad : null
-                                Gradient {
-                                    id: barGrad
-                                    orientation: Gradient.Vertical
-                                    GradientStop { position: 0.0; color: detailRoot.barStartColor(barDelegate.cIdx) }
-                                    GradientStop { position: 1.0; color: detailRoot.barEndColor(barDelegate.cIdx) }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                QQC2.Label {
+                                    text: modelData.name
+                                    color: detailRoot.textColor
+                                    font.pixelSize: 9
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                QQC2.Label {
+                                    text: modelData.sharePct + "% · " + detailRoot.formatTokens(modelData.tokens)
+                                    color: detailRoot.mutedColor
+                                    font.pixelSize: 9
                                 }
                             }
 
-                            QQC2.Label {
-                                id: dayLbl
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: parent.bottom
-                                text: modelData.shortDate.slice(3)
-                                color: detailRoot.mutedColor
-                                font.pixelSize: 9
-                            }
-
-                            MouseArea {
-                                id: barHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onEntered: detailRoot.hoveredBarText = modelData.date + " · " + detailRoot.formatTokens(modelData.tokens) + " tok · " + modelData.requests + " req"
-                                onExited: detailRoot.hoveredBarText = ""
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 4
+                                radius: 2
+                                color: detailRoot.trackColor
+                                Rectangle {
+                                    width: Math.max(4, parent.width * modelData.ratio)
+                                    height: parent.height
+                                    radius: 2
+                                    color: detailRoot.barEndColor(modelData.colorIdx)
+                                }
                             }
                         }
                     }
@@ -631,7 +1039,7 @@ Item {
             }
         }
 
-        // Tool-specific Cache & Performance KPI Grid (placed below charts)
+        // Unified Bottom KPI Strip (identical 4 fields across All / Antigravity / Codex)
         GridLayout {
             Layout.fillWidth: true
             columns: 4
@@ -672,57 +1080,6 @@ Item {
                             font.pixelSize: 9
                             elide: Text.ElideRight
                             Layout.fillWidth: true
-                        }
-                    }
-                }
-            }
-        }
-
-        // Top Models Strip
-        Rectangle {
-            Layout.fillWidth: true
-            visible: detailRoot.topModelsList.length > 0
-            implicitHeight: modCol.implicitHeight + 16
-            radius: 12
-            color: detailRoot.cardColor
-            border.width: 1
-            border.color: detailRoot.borderColor
-
-            ColumnLayout {
-                id: modCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-                spacing: 4
-
-                QQC2.Label {
-                    text: "Top Models"
-                    color: detailRoot.textColor
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                }
-
-                Repeater {
-                    model: detailRoot.topModelsList
-                    delegate: RowLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Rectangle {
-                            width: 6
-                            height: 6
-                            radius: 3
-                            color: detailRoot.barEndColor(modelData.colorIdx)
-                        }
-                        QQC2.Label {
-                            text: "[" + modelData.tag + "] " + modelData.name
-                            color: detailRoot.textColor
-                            font.pixelSize: 10
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                        QQC2.Label {
-                            text: detailRoot.formatTokens(modelData.tokens) + " · " + detailRoot.formatCount(modelData.requests) + " req"
-                            color: detailRoot.mutedColor
-                            font.pixelSize: 10
                         }
                     }
                 }

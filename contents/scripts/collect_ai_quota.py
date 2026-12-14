@@ -80,6 +80,17 @@ def _collect_antigravity():
     for tool_name, count in list((raw.get("tools") or {}).items())[:6]:
         top_tools.append({"name": tool_name, "count": int(count)})
 
+    hourly = [{"tokens": 0, "requests": 0} for _ in range(24)]
+    for rr in raw.get("recent_requests", []):
+        ts_ms = rr.get("ts")
+        if ts_ms:
+            try:
+                hr = datetime.fromtimestamp(float(ts_ms) / 1000.0).astimezone().hour
+                hourly[hr]["tokens"] += int(rr.get("total", 0))
+                hourly[hr]["requests"] += 1
+            except Exception:
+                pass
+
     overall = raw.get("overall", {})
     today = raw.get("today") or {}
     return {
@@ -87,6 +98,7 @@ def _collect_antigravity():
         "error": "",
         "pools": pools,
         "daily": daily,
+        "hourly": hourly,
         "models": models,
         "topTools": top_tools,
         "today": {
@@ -212,6 +224,7 @@ def _collect_codex_sqlite():
         return {"daily": {}, "models": {}, "totals": {"tokens": 0, "requests": 0, "sessions": 0}}
 
     daily = {}
+    hourly = [{"tokens": 0, "requests": 0} for _ in range(24)]
     models = {}
     total_tokens = 0
     total_sessions = 0
@@ -251,6 +264,20 @@ def _collect_codex_sqlite():
         ):
             models[model_name] = {"tokens": int(toks), "requests": int(cnt)}
 
+        for hr_str, toks, cnt in cur.execute(
+            """
+            SELECT CAST(strftime('%H', created_at, 'unixepoch', 'localtime') AS INTEGER) AS h,
+                   COALESCE(SUM(tokens_used), 0),
+                   COUNT(*)
+            FROM threads
+            WHERE created_at IS NOT NULL
+            GROUP BY h
+            """
+        ):
+            if hr_str is not None and 0 <= int(hr_str) < 24:
+                hourly[int(hr_str)]["tokens"] += int(toks)
+                hourly[int(hr_str)]["requests"] += int(cnt)
+
         rollout_rows = cur.execute(
             "SELECT rollout_path FROM threads WHERE rollout_path IS NOT NULL"
         ).fetchall()
@@ -286,6 +313,7 @@ def _collect_codex_sqlite():
     cache_rate = round((cache_read / raw_input) * 100.0, 1) if raw_input > 0 else 0.0
     return {
         "daily": daily,
+        "hourly": hourly,
         "models": models,
         "totals": {
             "tokens": total_tokens,
@@ -371,6 +399,7 @@ def collect_all():
         "planType": codex_rl.get("planType", ""),
         "pools": codex_rl.get("pools", []),
         "daily": codex_db.get("daily", {}),
+        "hourly": codex_db.get("hourly", []),
         "models": codex_db.get("models", {}),
         "totals": codex_db.get("totals", {}),
     }
